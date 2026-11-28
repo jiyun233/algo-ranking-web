@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Pencil, Settings2 } from 'lucide-react';
+import { Loader2, Pencil, RefreshCw, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +37,8 @@ import { toErrorMessage } from '../api/http';
 import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestDetail, ContestDetailCell, ContestDetailRow } from '../types';
+import { resultStatusText } from '../utils/format';
+import { cn } from '@/lib/utils';
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return '';
@@ -80,6 +82,7 @@ export function DetailsPage() {
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelsInput, setLabelsInput] = useState('');
   const [editor, setEditor] = useState<RowEditorState | null>(null);
+  const [enriching, setEnriching] = useState(false);
 
   const loadContests = useCallback(async () => {
     try {
@@ -135,6 +138,24 @@ export function DetailsPage() {
 
   const problems = detail?.problems ?? [];
   const rows = detail?.rows ?? [];
+  const hasProblemDetails = rows.some((row) =>
+    row.cells.some((cell) => cell.solved || cell.attempts > 0),
+  );
+
+  const enrichDetails = async () => {
+    if (contestId === null) return;
+    setEnriching(true);
+    try {
+      const result = await contestApi.enrich(contestId);
+      toast.success(
+        result.started ? '已开始后台补全逐题数据，完成后会自动刷新' : '补全任务正在进行中，请稍候',
+      );
+    } catch (error) {
+      toast.error(toErrorMessage(error));
+    } finally {
+      setEnriching(false);
+    }
+  };
 
   const openLabels = () => {
     const current = problems.map((problem) => problem.label).join(',');
@@ -209,10 +230,23 @@ export function DetailsPage() {
       >
         <div className="flex items-center gap-2">
           {isAdmin && detail ? (
-            <Button type="button" variant="outline" onClick={openLabels}>
-              <Settings2 />
-              设置题目
-            </Button>
+            <>
+              <Button type="button" variant="outline" onClick={openLabels}>
+                <Settings2 />
+                设置题目
+              </Button>
+              {detail.contest.platform === 'atcoder' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={enriching}
+                  onClick={() => void enrichDetails()}
+                >
+                  {enriching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                  补全逐题数据
+                </Button>
+              ) : null}
+            </>
           ) : null}
           <Select
             value={contestId === null ? '' : String(contestId)}
@@ -253,6 +287,11 @@ export function DetailsPage() {
               <span className="text-muted-foreground text-xs">
                 共 {rows.length} 位参赛选手 · {problems.length} 道题目
               </span>
+              {detail.contest.platform === 'atcoder' && rows.length > 0 && !hasProblemDetails ? (
+                <span className="text-muted-foreground text-xs">
+                  · 逐题数据待补全{isAdmin ? '，可点右上角「补全逐题数据」' : ''}
+                </span>
+              ) : null}
             </>
           ) : null}
         </CardContent>
@@ -306,14 +345,31 @@ export function DetailsPage() {
                 </TableHeader>
                 <TableBody>
                   {rows.map((row) => (
-                    <TableRow key={row.resultId}>
+                    <TableRow
+                      key={row.resultId}
+                      className={cn(!row.counted && 'opacity-50')}
+                      title={row.statusReason ?? undefined}
+                    >
                       <TableCell className="bg-background sticky left-0 z-10">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">{row.name}</span>
                           {row.externalRank !== null ? (
                             <span className="text-muted-foreground text-[11px]">
                               #{row.externalRank}
                             </span>
+                          ) : null}
+                          {row.status !== 'normal' ? (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
+                            >
+                              {resultStatusText(row.status, row.statusReason)}
+                            </Badge>
+                          ) : null}
+                          {!row.counted ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              不计分
+                            </Badge>
                           ) : null}
                         </div>
                       </TableCell>

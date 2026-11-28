@@ -1,6 +1,23 @@
+import type { ResultStatus } from '../types';
+
 export function initials(name: string): string {
   const trimmed = name.trim();
   return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
+
+export const RESULT_STATUS_LABELS: Record<ResultStatus, string> = {
+  normal: '正常',
+  cheating: '作弊',
+  violation: '违规',
+  absent: '缺席',
+  withdrawn: '弃赛',
+  other: '其他',
+};
+
+/** 状态展示文案：选择「其他」时优先展示自定义说明 */
+export function resultStatusText(status: ResultStatus, reason: string | null): string {
+  if (status === 'other' && reason?.trim()) return reason.trim();
+  return RESULT_STATUS_LABELS[status];
 }
 
 export function formatDate(value: string): string {

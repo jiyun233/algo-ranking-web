@@ -7,6 +7,8 @@ const BASE_URL = (
   import.meta.env.VITE_API_BASE_URL?.trim() || (import.meta.env.DEV ? '/api' : PROD_API_BASE)
 ).replace(/\/+$/, '');
 
+export const apiBaseUrl = BASE_URL;
+
 export const clientId =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()

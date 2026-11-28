@@ -1,5 +1,7 @@
-import { buildQuery, clientId, http } from './http';
+import { apiBaseUrl, buildQuery, clientId, http } from './http';
 import type {
+  AdjustmentInput,
+  AdjustmentUpdateInput,
   BulkResultItemInput,
   Contest,
   ContestCreateResult,
@@ -16,7 +18,9 @@ import type {
   Paginated,
   RankingEntry,
   ResultInput,
+  ResultStatusInput,
   ResultUpdateInput,
+  ScoreAdjustment,
 } from '../types';
 
 export const contestantApi = {
@@ -46,6 +50,7 @@ export const contestApi = {
   update: (id: number, input: ContestInput) => http.put<Contest>(`/contests/${id}`, input),
   remove: (id: number) => http.delete<void>(`/contests/${id}`),
   sync: (id: number) => http.post<ImportReport>(`/contests/${id}/sync`, {}),
+  enrich: (id: number) => http.post<{ started: boolean }>(`/contests/${id}/enrich`, {}),
   detail: (id: number) => http.get<ContestDetail>(`/contests/${id}/detail`),
   saveProblems: (id: number, labels: string[]) =>
     http.put<ContestDetail>(`/contests/${id}/problems`, { labels }),
@@ -60,10 +65,23 @@ export const contestApi = {
     http.post<ContestResult>(`/contests/${contestId}/results`, input),
   updateResult: (contestId: number, resultId: number, input: ResultUpdateInput) =>
     http.put<ContestResult>(`/contests/${contestId}/results/${resultId}`, input),
+  updateResultStatus: (contestId: number, resultId: number, input: ResultStatusInput) =>
+    http.put<ContestResult>(`/contests/${contestId}/results/${resultId}/status`, input),
   bulkUpdateResults: (contestId: number, items: BulkResultItemInput[]) =>
     http.put<{ items: ContestResult[] }>(`/contests/${contestId}/results/bulk`, { items }),
   removeResult: (contestId: number, resultId: number) =>
     http.delete<void>(`/contests/${contestId}/results/${resultId}`),
+};
+
+export const adjustmentApi = {
+  list: (contestantId?: number) =>
+    http.get<{ items: ScoreAdjustment[] }>(
+      `/adjustments${buildQuery(contestantId === undefined ? {} : { contestantId })}`,
+    ),
+  create: (input: AdjustmentInput) => http.post<ScoreAdjustment>('/adjustments', input),
+  update: (id: number, input: AdjustmentUpdateInput) =>
+    http.put<ScoreAdjustment>(`/adjustments/${id}`, input),
+  remove: (id: number) => http.delete<void>(`/adjustments/${id}`),
 };
 
 export const integrationApi = {
@@ -105,7 +123,7 @@ export interface DataChangeEvent {
 export const liveApi = {
   clientId,
   subscribe: (onChange: (event: DataChangeEvent) => void) => {
-    const source = new EventSource('/api/events');
+    const source = new EventSource(`${apiBaseUrl}/events`);
     source.addEventListener('data-change', (event) => {
       const payload = JSON.parse((event as MessageEvent<string>).data) as DataChangeEvent;
       if (payload.clientId === clientId) return;

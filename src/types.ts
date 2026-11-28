@@ -1,6 +1,9 @@
 export type ContestPlatform = 'manual' | 'codeforces' | 'atcoder';
 export type ResultSource = 'manual' | 'import';
 
+/** 选手在某场比赛中的状态 */
+export type ResultStatus = 'normal' | 'cheating' | 'violation' | 'absent' | 'withdrawn' | 'other';
+
 export interface Contestant {
   id: number;
   name: string;
@@ -57,6 +60,11 @@ export interface ContestResult {
   penalty: number;
   externalRank: number | null;
   source: ResultSource;
+  status: ResultStatus;
+  statusReason: string | null;
+  counted: boolean;
+  scoreTag: string | null;
+  scoreReason: string | null;
 }
 
 export interface RankingEntry {
@@ -67,6 +75,11 @@ export interface RankingEntry {
   solved: number;
   acCount: number;
   penalty: number;
+  /** 手动积分调整合计（总榜才有值） */
+  adjustment: number;
+  counted: boolean;
+  status: ResultStatus;
+  statusReason: string | null;
 }
 
 export interface ContestantContestEntry {
@@ -78,6 +91,9 @@ export interface ContestantContestEntry {
   solved: number;
   acCount: number;
   penalty: number;
+  counted: boolean;
+  status: ResultStatus;
+  statusReason: string | null;
 }
 
 export interface RecentContest {
@@ -182,6 +198,9 @@ export interface ContestDetailRow {
   solved: number;
   externalRank: number | null;
   source: ResultSource;
+  status: ResultStatus;
+  statusReason: string | null;
+  counted: boolean;
   cells: ContestDetailCell[];
 }
 
@@ -205,10 +224,45 @@ export interface ResultInput {
 export interface ResultUpdateInput {
   solved: number;
   alias?: string | null;
+  scoreTag?: string | null;
+  scoreReason?: string | null;
+}
+
+export interface ResultStatusInput {
+  status: ResultStatus;
+  statusReason?: string | null;
+  counted: boolean;
 }
 
 export interface BulkResultItemInput {
   resultId: number;
   solved: number;
   alias?: string | null;
+  scoreTag?: string | null;
+  scoreReason?: string | null;
+}
+
+/** 选手维度的手动积分调整 */
+export interface ScoreAdjustment {
+  id: number;
+  contestantId: number;
+  contestantName: string;
+  points: number;
+  tag: string;
+  reason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdjustmentInput {
+  contestantId: number;
+  points: number;
+  tag: string;
+  reason: string;
+}
+
+export interface AdjustmentUpdateInput {
+  points: number;
+  tag: string;
+  reason: string;
 }

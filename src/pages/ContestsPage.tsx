@@ -728,7 +728,7 @@ export function ContestsPage() {
                   </div>
                   <p className="text-muted-foreground text-xs">
                     {form.platform === 'atcoder'
-                      ? 'AtCoder 比赛 ID 形如 abc300；成绩来自 AtCoder Problems 公开数据，按选手提交统计。'
+                      ? 'AtCoder 比赛 ID 形如 abc300；名次来自官方成绩页，逐题通过情况会在导入后于后台补全。'
                       : '填写比赛 ID（如 1900）后点击「预览匹配」，确认选手匹配情况再保存。'}
                   </p>
                 </div>

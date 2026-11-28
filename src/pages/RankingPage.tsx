@@ -6,7 +6,7 @@ import { toErrorMessage } from '../api/http';
 import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestantContestEntry, RankingEntry } from '../types';
-import { initials } from '../utils/format';
+import { initials, resultStatusText } from '../utils/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -197,7 +197,7 @@ export function RankingPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="排行榜"
-        description="按分数从高到低排序，有分数且排名前十的选手上榜，未上榜选手同样列出。"
+        description="按分数从高到低排序，有分数且排名前十的选手上榜，未上榜选手同样列出。不计入积分的场次在该场榜单与明细中减淡显示。"
       >
         <Badge variant="secondary">
           {mode === 'overall' ? (activeTypeLabel ? '类型总榜' : '总榜') : '单场榜'}
@@ -347,7 +347,9 @@ export function RankingPage() {
                 {mode === 'contest' ? (
                   <TableHead className="text-right">罚时</TableHead>
                 ) : null}
-                <TableHead className="text-right">加了多少分</TableHead>
+                <TableHead className="text-right">
+                  {mode === 'overall' ? '总分（含调整）' : '加了多少分'}
+                </TableHead>
                 <TableHead className="w-[56px] pr-5 text-right">明细</TableHead>
               </TableRow>
             </TableHeader>
@@ -381,9 +383,13 @@ export function RankingPage() {
                   const ranked = rank !== null;
                   return (
                     <Fragment key={entry.contestantId}>
-                      <TableRow>
+                      <TableRow className={cn(!entry.counted && 'opacity-50')}>
                         <TableCell className="pl-5">
-                          {ranked ? (
+                          {!entry.counted ? (
+                            <Badge variant="outline" className="text-muted-foreground">
+                              不计分
+                            </Badge>
+                          ) : ranked ? (
                             <Badge
                               variant={rank <= 3 ? 'default' : 'secondary'}
                               className="min-w-9 justify-center tabular-nums"
@@ -402,7 +408,18 @@ export function RankingPage() {
                               {initials(entry.name)}
                             </span>
                             <div className="min-w-0">
-                              <div className="truncate font-medium">{entry.name}</div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-medium">{entry.name}</span>
+                                {entry.status !== 'normal' ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
+                                    title={entry.statusReason ?? undefined}
+                                  >
+                                    {resultStatusText(entry.status, entry.statusReason)}
+                                  </Badge>
+                                ) : null}
+                              </div>
                               {entry.name !== entry.originName ? (
                                 <div className="text-muted-foreground text-xs">
                                   原名 {entry.originName}
@@ -423,6 +440,11 @@ export function RankingPage() {
                         ) : null}
                         <TableCell className="text-right font-semibold tabular-nums">
                           {entry.solved}
+                          {entry.adjustment !== 0 ? (
+                            <div className="text-muted-foreground text-[11px] font-normal">
+                              含调整 {entry.adjustment > 0 ? `+${entry.adjustment}` : entry.adjustment}
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell className="pr-5 text-right">
                           <Button
@@ -470,7 +492,10 @@ export function RankingPage() {
                                 {items.map((item) => (
                                   <li
                                     key={item.contestId}
-                                    className="bg-background flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2"
+                                    className={cn(
+                                      'bg-background flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2',
+                                      !item.counted && 'opacity-50',
+                                    )}
                                   >
                                     <span className="flex min-w-0 items-center gap-2">
                                       {item.typeName ? (
@@ -488,6 +513,20 @@ export function RankingPage() {
                                       <span className="truncate text-sm font-medium">
                                         {item.contestName}
                                       </span>
+                                      {item.status !== 'normal' ? (
+                                        <Badge
+                                          variant="outline"
+                                          className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
+                                          title={item.statusReason ?? undefined}
+                                        >
+                                          {resultStatusText(item.status, item.statusReason)}
+                                        </Badge>
+                                      ) : null}
+                                      {!item.counted ? (
+                                        <Badge variant="outline" className="text-[10px]">
+                                          不计分
+                                        </Badge>
+                                      ) : null}
                                     </span>
                                     <span className="flex items-center gap-3">
                                       {item.alias && item.alias !== item.contestantName ? (
