@@ -1,20 +1,66 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Loader2, Plus, Search } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
 import { contestApi, contestTypeApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { Alert } from '../components/Alert';
-import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ContestTypesPanel } from '../components/ContestTypesPanel';
-import { Modal } from '../components/Modal';
+import { PageHeader } from '../components/page-header';
 import { Pagination } from '../components/Pagination';
 import { useLiveData } from '../hooks/useLiveData';
-import type { Contest, ContestInput, ContestParticipantInput, ContestType, Paginated } from '../types';
+import type {
+  Contest,
+  ContestInput,
+  ContestParticipantInput,
+  ContestType,
+  Paginated,
+} from '../types';
 import { ContestParticipantsDialog } from './ContestParticipantsDialog';
 
 const PAGE_SIZE = 8;
-
-type Notice = { tone: 'success' | 'error'; text: string };
 
 function createDefaultForm(): ContestInput {
   return { name: '', typeId: null, participants: [] };
@@ -35,7 +81,6 @@ export function ContestsPage() {
     pageSize: PAGE_SIZE,
   });
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contest | null>(null);
@@ -71,26 +116,29 @@ export function ContestsPage() {
     return () => window.clearTimeout(timer);
   }, [keyword]);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const result = await contestApi.list({
-        search,
-        typeId: typeFilter ?? undefined,
-        page,
-        pageSize: PAGE_SIZE,
-      });
-      setData(result);
-      if (result.items.length === 0 && result.total > 0 && page > 1) {
-        setPage((current) => Math.max(1, current - 1));
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const result = await contestApi.list({
+          search,
+          typeId: typeFilter ?? undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        });
+        setData(result);
+        if (result.items.length === 0 && result.total > 0 && page > 1) {
+          setPage((current) => Math.max(1, current - 1));
+        }
+      } catch (error) {
+        if (silent) return;
+        toast.error(toErrorMessage(error));
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      if (silent) return;
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
-    } finally {
-      setLoading(false);
-    }
-  }, [search, typeFilter, page]);
+    },
+    [search, typeFilter, page],
+  );
 
   useEffect(() => {
     void load();
@@ -100,12 +148,6 @@ export function ContestsPage() {
     void load(true);
     void loadTypes();
   });
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const openCreate = () => {
     setEditing(null);
@@ -150,10 +192,10 @@ export function ContestsPage() {
       };
       if (editing) {
         await contestApi.update(editing.id, payload);
-        setNotice({ tone: 'success', text: `比赛「${payload.name}」已更新` });
+        toast.success(`比赛「${payload.name}」已更新`);
       } else {
         await contestApi.create(payload);
-        setNotice({ tone: 'success', text: `比赛「${payload.name}」已创建，请为其添加参赛选手` });
+        toast.success(`比赛「${payload.name}」已创建，请为其添加参赛选手`);
       }
       setFormOpen(false);
       await loadTypes();
@@ -174,241 +216,248 @@ export function ContestsPage() {
     setDeleting(true);
     try {
       await contestApi.remove(pendingDelete.id);
-      setNotice({ tone: 'success', text: `比赛「${pendingDelete.name}」已删除` });
+      toast.success(`比赛「${pendingDelete.name}」已删除`);
       setPendingDelete(null);
       await load();
     } catch (error) {
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h2 className="page-title">比赛管理</h2>
-          <p className="page-description">
-            {tab === 'types'
-              ? '维护比赛分类，例如牛客、C、A 等。切换至「比赛列表」可创建比赛。'
-              : '创建与维护比赛，并通过「参赛选手」为每场比赛选择选手与别名。成绩录入请在「加分管理」中进行。'}
-          </p>
-        </div>
-        <div className="page-header__actions">
-          {tab === 'contests' ? (
-            <button type="button" className="button button--primary" onClick={() => openCreate()}>
-              新增比赛
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      {notice ? (
-        <Alert tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Alert>
-      ) : null}
-
-      <div className="page-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'types'}
-          className={`page-tab${tab === 'types' ? ' page-tab--active' : ''}`}
-          onClick={() => setSearchParams({})}
-        >
-          比赛类型
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'contests'}
-          className={`page-tab${tab === 'contests' ? ' page-tab--active' : ''}`}
-          onClick={() => setSearchParams({ tab: 'contests' })}
-        >
-          比赛列表
-        </button>
-      </div>
-
-      {tab === 'types' ? (
-        <ContestTypesPanel
-          onChanged={() => void loadTypes()}
-          onViewContests={(typeId) => {
-            setTypeFilter(typeId);
-            setKeyword('');
-            setSearch('');
-            setPage(1);
-            setSearchParams({ tab: 'contests' });
-          }}
-        />
-      ) : (
-        <>
-          <section className="panel">
-        <div className="toolbar">
-          <div className="toolbar__group">
-            <label className="field field--inline">
-              <span className="field__label">搜索</span>
-              <input
-                className="input"
-                type="search"
-                placeholder="按比赛名称搜索"
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-            </label>
-            <label className="field field--inline">
-              <span className="field__label">类型</span>
-              <select
-                className="input"
-                value={typeFilter ?? 'all'}
-                onChange={(event) => {
-                  setTypeFilter(event.target.value === 'all' ? null : Number(event.target.value));
-                  setPage(1);
-                }}
-              >
-                <option value="all">全部类型</option>
-                {contestTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <span className="toolbar__hint">共 {data.total} 场比赛</span>
-        </div>
-
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>类型</th>
-                <th>比赛</th>
-                <th className="col-num">参赛人数</th>
-                <th className="col-num">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    正在加载比赛数据…
-                  </td>
-                </tr>
-              ) : data.items.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    暂无比赛，点击右上角「新增比赛」开始创建。
-                  </td>
-                </tr>
-              ) : (
-                data.items.map((contest) => (
-                  <tr key={contest.id}>
-                    <td>
-                      {contest.typeName ? (
-                        <span className="type-badge">{contest.typeName}</span>
-                      ) : (
-                        <span className="type-badge type-badge--empty">未分类</span>
-                      )}
-                    </td>
-                    <td className="col-strong">{contest.name}</td>
-                    <td className="col-num">{contest.participantCount}</td>
-                    <td className="col-num">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button--soft button--sm"
-                          onClick={() => setParticipantsContest(contest)}
-                        >
-                          参赛选手
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--ghost button--sm"
-                          onClick={() => openEdit(contest)}
-                        >
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--danger-ghost button--sm"
-                          onClick={() => setPendingDelete(contest)}
-                        >
-                          删除
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-      </section>
-        </>
-      )}
-
-      <Modal
-        open={formOpen}
-        title={editing ? '编辑比赛' : '新增比赛'}
-        subtitle={
-          editing ? `正在编辑 ID #${editing.id}` : '填写比赛名称并选择类型，保存后可添加参赛选手'
-        }
-        width={560}
-        onClose={closeForm}
-        footer={
-          <>
-            <button type="button" className="button button--ghost" onClick={closeForm} disabled={saving}>
-              取消
-            </button>
-            <button type="submit" form="contest-form" className="button button--primary" disabled={saving}>
-              {saving ? '保存中…' : '保存'}
-            </button>
-          </>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="比赛管理"
+        description={
+          tab === 'types'
+            ? '维护比赛分类，例如牛客、C、A 等。切换至「比赛列表」可创建比赛。'
+            : '创建与维护比赛，并通过「参赛选手」为每场比赛选择选手与别名。成绩录入请在「加分管理」中进行。'
         }
       >
-        <form id="contest-form" className="form-grid" onSubmit={handleSubmit}>
-          {formError ? <Alert tone="error">{formError}</Alert> : null}
+        {tab === 'contests' ? (
+          <Button type="button" onClick={() => openCreate()}>
+            <Plus />
+            新增比赛
+          </Button>
+        ) : null}
+      </PageHeader>
 
-          <div className="form-row">
-            <label className="field">
-              <span className="field__label">比赛名称</span>
-              <input
-                className="input"
-                value={form.name}
-                maxLength={80}
-                placeholder="例如 秋季算法热身赛"
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-                autoFocus
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setSearchParams(value === 'types' ? {} : { tab: 'contests' })}
+      >
+        <TabsList>
+          <TabsTrigger value="types">比赛类型</TabsTrigger>
+          <TabsTrigger value="contests">比赛列表</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="types">
+          <ContestTypesPanel
+            onChanged={() => void loadTypes()}
+            onViewContests={(typeId) => {
+              setTypeFilter(typeId);
+              setKeyword('');
+              setSearch('');
+              setPage(1);
+              setSearchParams({ tab: 'contests' });
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="contests">
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                  <Input
+                    type="search"
+                    className="w-64 pl-9"
+                    placeholder="按比赛名称搜索"
+                    value={keyword}
+                    onChange={(event) => setKeyword(event.target.value)}
+                  />
+                </div>
+                <Select
+                  value={typeFilter === null ? 'all' : String(typeFilter)}
+                  onValueChange={(value) => {
+                    setTypeFilter(value === 'all' ? null : Number(value));
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-40">
+                    <SelectValue placeholder="全部类型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部类型</SelectItem>
+                    {contestTypes.map((type) => (
+                      <SelectItem key={type.id} value={String(type.id)}>
+                        {type.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <span className="text-muted-foreground text-sm">共 {data.total} 场比赛</span>
+            </CardContent>
+
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>类型</TableHead>
+                    <TableHead>比赛</TableHead>
+                    <TableHead className="text-right">参赛人数</TableHead>
+                    <TableHead className="text-right">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                        <Loader2 className="mr-2 inline size-4 animate-spin" />
+                        正在加载比赛数据…
+                      </TableCell>
+                    </TableRow>
+                  ) : data.items.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                        暂无比赛，点击右上角「新增比赛」开始创建。
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    data.items.map((contest) => (
+                      <TableRow key={contest.id}>
+                        <TableCell>
+                          <Badge variant={contest.typeName ? 'secondary' : 'outline'}>
+                            {contest.typeName ?? '未分类'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-medium">{contest.name}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {contest.participantCount}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setParticipantsContest(contest)}
+                            >
+                              参赛选手
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEdit(contest)}
+                            >
+                              编辑
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => setPendingDelete(contest)}
+                            >
+                              删除
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+
+            <CardFooter>
+              <Pagination
+                page={data.page}
+                pageSize={data.pageSize}
+                total={data.total}
+                onChange={setPage}
               />
-            </label>
-            <label className="field">
-              <span className="field__label">比赛类型</span>
-              <select
-                className="input"
-                value={form.typeId ?? ''}
-                onChange={(event) =>
-                  setForm({ ...form, typeId: event.target.value ? Number(event.target.value) : null })
-                }
-              >
-                <option value="">未分类</option>
-                {contestTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+            </CardFooter>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
-          <p className="form-hint">
-            参赛选手与别名不在此处设置，保存后请使用该场比赛的「参赛选手」按钮管理。
-          </p>
-        </form>
-      </Modal>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open) closeForm();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? '编辑比赛' : '新增比赛'}</DialogTitle>
+            <DialogDescription>
+              {editing ? `正在编辑 ID #${editing.id}` : '填写比赛名称并选择类型，保存后可添加参赛选手'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form id="contest-form" className="grid gap-4" onSubmit={handleSubmit}>
+            {formError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{formError}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="contest-name">比赛名称</Label>
+                <Input
+                  id="contest-name"
+                  value={form.name}
+                  maxLength={80}
+                  placeholder="例如 秋季算法热身赛"
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  autoFocus
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="contest-type">比赛类型</Label>
+                <Select
+                  value={form.typeId === null ? 'none' : String(form.typeId)}
+                  onValueChange={(value) =>
+                    setForm({ ...form, typeId: value === 'none' ? null : Number(value) })
+                  }
+                >
+                  <SelectTrigger id="contest-type" className="w-full">
+                    <SelectValue placeholder="未分类" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">未分类</SelectItem>
+                    {contestTypes.map((type) => (
+                      <SelectItem key={type.id} value={String(type.id)}>
+                        {type.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <p className="text-muted-foreground text-sm">
+              参赛选手与别名不在此处设置，保存后请使用该场比赛的「参赛选手」按钮管理。
+            </p>
+          </form>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeForm} disabled={saving}>
+              取消
+            </Button>
+            <Button type="submit" form="contest-form" disabled={saving}>
+              {saving ? '保存中…' : '保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {participantsContest ? (
         <ContestParticipantsDialog
@@ -418,16 +467,34 @@ export function ContestsPage() {
         />
       ) : null}
 
-      <ConfirmDialog
+      <AlertDialog
         open={Boolean(pendingDelete)}
-        title="删除比赛"
-        message={`确认删除比赛「${pendingDelete?.name ?? ''}」吗？该比赛下的所有成绩记录也会被删除，且无法恢复。`}
-        busy={deleting}
-        onCancel={() => {
-          if (!deleting) setPendingDelete(null);
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDelete(null);
         }}
-        onConfirm={() => void handleDelete()}
-      />
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除比赛</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`确认删除比赛「${pendingDelete?.name ?? ''}」吗？该比赛下的所有成绩记录也会被删除，且无法恢复。`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+            >
+              {deleting ? '处理中…' : '确认删除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

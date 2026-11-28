@@ -1,20 +1,51 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Loader2, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { contestantApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { Alert } from '../components/Alert';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contestant, ContestantInput, Paginated } from '../types';
 import { initials } from '../utils/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 
 const PAGE_SIZE = 8;
 
 const EMPTY_FORM: ContestantInput = { name: '' };
-
-type Notice = { tone: 'success' | 'error'; text: string };
 
 export function ContestantsPage() {
   const [page, setPage] = useState(1);
@@ -27,7 +58,6 @@ export function ContestantsPage() {
     pageSize: PAGE_SIZE,
   });
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contestant | null>(null);
@@ -67,7 +97,7 @@ export function ContestantsPage() {
       }
     } catch (error) {
       if (silent) return;
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -80,12 +110,6 @@ export function ContestantsPage() {
   useLiveData(() => {
     void load(true);
   });
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const openCreate = () => {
     setEditing(null);
@@ -117,10 +141,10 @@ export function ContestantsPage() {
     try {
       if (editing) {
         await contestantApi.update(editing.id, form);
-        setNotice({ tone: 'success', text: `选手「${form.name}」已更新` });
+        toast.success(`选手「${form.name}」已更新`);
       } else {
         await contestantApi.create(form);
-        setNotice({ tone: 'success', text: `选手「${form.name}」已添加` });
+        toast.success(`选手「${form.name}」已添加`);
         setPage(1);
       }
       setFormOpen(false);
@@ -154,7 +178,7 @@ export function ContestantsPage() {
     setBatchError(null);
     try {
       const result = await contestantApi.createMany(uniqueBatchNames);
-      setNotice({ tone: 'success', text: `已批量添加 ${result.created} 名选手` });
+      toast.success(`已批量添加 ${result.created} 名选手`);
       setBatchOpen(false);
       setPage(1);
       await load();
@@ -170,204 +194,239 @@ export function ContestantsPage() {
     setDeleting(true);
     try {
       await contestantApi.remove(pendingDelete.id);
-      setNotice({ tone: 'success', text: `选手「${pendingDelete.name}」已删除` });
+      toast.success(`选手「${pendingDelete.name}」已删除`);
       setPendingDelete(null);
       await load();
     } catch (error) {
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h2 className="page-title">选手管理</h2>
-          <p className="page-description">
-            维护参赛选手名单。选手在不同比赛中可以使用不同别名，别名在比赛与成绩中单独填写。
-          </p>
-        </div>
-        <div className="page-header__actions">
-          <button type="button" className="button button--ghost" onClick={openBatch}>
-            批量添加
-          </button>
-          <button type="button" className="button button--primary" onClick={openCreate}>
-            新增选手
-          </button>
-        </div>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="选手管理"
+        description="维护参赛选手名单。选手在不同比赛中可以使用不同别名，别名在比赛与成绩中单独填写。"
+      >
+        <Button type="button" variant="outline" onClick={openBatch}>
+          <Upload />
+          批量添加
+        </Button>
+        <Button type="button" onClick={openCreate}>
+          <Plus />
+          新增选手
+        </Button>
+      </PageHeader>
 
-      {notice ? (
-        <Alert tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Alert>
-      ) : null}
-
-      <section className="panel">
-        <div className="toolbar">
-          <div className="toolbar__group">
-            <label className="field field--inline">
-              <span className="field__label">搜索</span>
-              <input
-                className="input"
-                type="search"
-                placeholder="按选手姓名搜索"
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-            </label>
+      <Card className="gap-0 py-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="relative">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+            <Input
+              type="search"
+              placeholder="按选手姓名搜索"
+              className="w-[240px] pl-8"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
           </div>
-          <span className="toolbar__hint">共 {data.total} 名选手</span>
+          <span className="text-muted-foreground text-sm">共 {data.total} 名选手</span>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>选手</th>
-                <th className="col-num">操作</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="overflow-x-auto border-t">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">选手</TableHead>
+                <TableHead className="pr-5 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {loading ? (
-                <tr>
-                  <td colSpan={2} className="table-state">
-                    正在加载选手数据…
-                  </td>
-                </tr>
+                <TableRow>
+                  <TableCell colSpan={2} className="text-muted-foreground h-32 text-center">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="size-4 animate-spin" />
+                      正在加载选手数据…
+                    </span>
+                  </TableCell>
+                </TableRow>
               ) : data.items.length === 0 ? (
-                <tr>
-                  <td colSpan={2} className="table-state">
+                <TableRow>
+                  <TableCell colSpan={2} className="text-muted-foreground h-32 text-center">
                     暂无选手，点击右上角「新增选手」开始录入。
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
                 data.items.map((contestant) => (
-                  <tr key={contestant.id}>
-                    <td>
-                      <div className="contestant-cell">
-                        <span className="avatar">{initials(contestant.name)}</span>
-                        <div className="contestant-cell__name">{contestant.name}</div>
+                  <TableRow key={contestant.id}>
+                    <TableCell className="pl-5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                          {initials(contestant.name)}
+                        </span>
+                        <div className="truncate font-medium">{contestant.name}</div>
                       </div>
-                    </td>
-                    <td className="col-num">
-                      <div className="row-actions">
-                        <button
+                    </TableCell>
+                    <TableCell className="pr-5 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
                           type="button"
-                          className="button button--ghost button--sm"
+                          variant="outline"
+                          size="sm"
                           onClick={() => openEdit(contestant)}
                         >
+                          <Pencil />
                           编辑
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
-                          className="button button--danger-ghost button--sm"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
                           onClick={() => setPendingDelete(contestant)}
                         >
+                          <Trash2 />
                           删除
-                        </button>
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
 
-        <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-      </section>
+        <div className="border-t px-5 py-3">
+          <Pagination
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.total}
+            onChange={setPage}
+          />
+        </div>
+      </Card>
 
-      <Modal
+      <Dialog
         open={formOpen}
-        title={editing ? '编辑选手' : '新增选手'}
-        subtitle={editing ? `正在编辑 ID #${editing.id}` : '填写选手姓名即可完成录入'}
-        onClose={closeForm}
-        footer={
-          <>
-            <button type="button" className="button button--ghost" onClick={closeForm} disabled={saving}>
-              取消
-            </button>
-            <button
-              type="submit"
-              form="contestant-form"
-              className="button button--primary"
-              disabled={saving}
-            >
-              {saving ? '保存中…' : '保存'}
-            </button>
-          </>
-        }
-      >
-        <form id="contestant-form" className="form-grid" onSubmit={handleSubmit}>
-          {formError ? <Alert tone="error">{formError}</Alert> : null}
-          <label className="field">
-            <span className="field__label">姓名</span>
-            <input
-              className="input"
-              value={form.name}
-              maxLength={40}
-              placeholder="请输入选手姓名"
-              onChange={(event) => setForm({ name: event.target.value })}
-              autoFocus
-            />
-          </label>
-        </form>
-      </Modal>
-
-      <Modal
-        open={batchOpen}
-        title="批量添加选手"
-        subtitle="每行一个姓名，也支持用逗号分隔"
-        width={560}
-        onClose={closeBatch}
-        footer={
-          <>
-            <button type="button" className="button button--ghost" onClick={closeBatch} disabled={batchSaving}>
-              取消
-            </button>
-            <button
-              type="submit"
-              form="contestant-batch-form"
-              className="button button--primary"
-              disabled={batchSaving}
-            >
-              {batchSaving ? '添加中…' : `添加 ${uniqueBatchNames.length} 名选手`}
-            </button>
-          </>
-        }
-      >
-        <form id="contestant-batch-form" className="form-grid" onSubmit={handleBatchSubmit}>
-          {batchError ? <Alert tone="error">{batchError}</Alert> : null}
-          <label className="field">
-            <span className="field__label">选手名单</span>
-            <textarea
-              className="input input--textarea"
-              rows={8}
-              placeholder={'张三\n李四\n王五\n\n也可以写成：张三, 李四, 王五'}
-              value={batchText}
-              onChange={(event) => setBatchText(event.target.value)}
-              autoFocus
-            />
-            <span className="form-hint">
-              共识别 {batchNames.length} 个姓名，去重后 {uniqueBatchNames.length} 名。
-            </span>
-          </label>
-        </form>
-      </Modal>
-
-      <ConfirmDialog
-        open={Boolean(pendingDelete)}
-        title="删除选手"
-        message={`确认删除选手「${pendingDelete?.name ?? ''}」吗？该选手的全部比赛成绩也会被一并删除，且无法恢复。`}
-        busy={deleting}
-        onCancel={() => {
-          if (!deleting) setPendingDelete(null);
+        onOpenChange={(open) => {
+          if (!open) closeForm();
         }}
-        onConfirm={() => void handleDelete()}
-      />
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing ? '编辑选手' : '新增选手'}</DialogTitle>
+            <DialogDescription>
+              {editing ? `正在编辑 ID #${editing.id}` : '填写选手姓名即可完成录入'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form id="contestant-form" className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            {formError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{formError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="contestant-name">姓名</Label>
+              <Input
+                id="contestant-name"
+                value={form.name}
+                maxLength={40}
+                placeholder="请输入选手姓名"
+                onChange={(event) => setForm({ name: event.target.value })}
+                autoFocus
+              />
+            </div>
+          </form>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeForm} disabled={saving}>
+              取消
+            </Button>
+            <Button type="submit" form="contestant-form" disabled={saving}>
+              {saving ? '保存中…' : '保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={batchOpen}
+        onOpenChange={(open) => {
+          if (!open) closeBatch();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批量添加选手</DialogTitle>
+            <DialogDescription>每行一个姓名，也支持用逗号分隔</DialogDescription>
+          </DialogHeader>
+
+          <form id="contestant-batch-form" className="flex flex-col gap-4" onSubmit={handleBatchSubmit}>
+            {batchError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{batchError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="contestant-batch-names">选手名单</Label>
+              <Textarea
+                id="contestant-batch-names"
+                rows={8}
+                placeholder={'张三\n李四\n王五\n\n也可以写成：张三, 李四, 王五'}
+                value={batchText}
+                onChange={(event) => setBatchText(event.target.value)}
+                autoFocus
+              />
+              <p className="text-muted-foreground text-xs">
+                共识别 {batchNames.length} 个姓名，去重后 {uniqueBatchNames.length} 名。
+              </p>
+            </div>
+          </form>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeBatch} disabled={batchSaving}>
+              取消
+            </Button>
+            <Button type="submit" form="contestant-batch-form" disabled={batchSaving}>
+              {batchSaving ? '添加中…' : `添加 ${uniqueBatchNames.length} 名选手`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除选手</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`确认删除选手「${pendingDelete?.name ?? ''}」吗？该选手的全部比赛成绩也会被一并删除，且无法恢复。`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+            >
+              {deleting ? '处理中…' : '确认删除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

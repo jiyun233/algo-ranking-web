@@ -1,11 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight, Loader2 } from 'lucide-react';
+
 import { statsApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { Alert } from '../components/Alert';
+import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { DashboardStats } from '../types';
 import { formatDate } from '../utils/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 const STAT_ITEMS: { key: keyof Omit<DashboardStats, 'recentContests'>; label: string; hint: string }[] =
   [
@@ -14,6 +34,29 @@ const STAT_ITEMS: { key: keyof Omit<DashboardStats, 'recentContests'>; label: st
     { key: 'contestTypes', label: '比赛类型', hint: '牛客 / C / A 等分类' },
     { key: 'results', label: '成绩记录', hint: '比赛与选手的参赛记录' },
   ];
+
+const QUICK_ACTIONS = [
+  {
+    to: '/admin/contestants',
+    title: '录入选手',
+    desc: '支持单个或批量添加选手',
+  },
+  {
+    to: '/admin/contests?tab=types',
+    title: '管理比赛类型',
+    desc: '维护牛客、C、A 等分类',
+  },
+  {
+    to: '/admin/contests?tab=contests',
+    title: '创建比赛',
+    desc: '选择类型，并为比赛添加参赛选手',
+  },
+  {
+    to: '/admin/scores',
+    title: '录入成绩',
+    desc: '按比赛批量填写选手加分',
+  },
+];
 
 export function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -42,130 +85,132 @@ export function DashboardPage() {
   });
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h2 className="page-title">管理概览</h2>
-          <p className="page-description">
-            集中查看选手、比赛与成绩的整体情况，并从快捷入口进入各管理模块。
-          </p>
-        </div>
-        <div className="page-header__actions">
-          <button type="button" className="button button--ghost" onClick={() => void load()} disabled={loading}>
-            {loading ? '刷新中…' : '刷新数据'}
-          </button>
-        </div>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="管理概览"
+        description="集中查看选手、比赛与成绩的整体情况，并从快捷入口进入各管理模块。"
+      >
+        <Button variant="outline" onClick={() => void load()} disabled={loading}>
+          {loading ? <Loader2 className="animate-spin" /> : null}
+          {loading ? '刷新中…' : '刷新数据'}
+        </Button>
+      </PageHeader>
 
       {error ? (
-        <Alert tone="error" onClose={() => setError(null)}>
-          {error}
+        <Alert variant="destructive">
+          <AlertDescription className="flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button variant="ghost" size="sm" onClick={() => setError(null)}>
+              关闭
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
-      <section className="stat-grid">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {STAT_ITEMS.map((item) => (
-          <div key={item.key} className="stat-card">
-            <span className="stat-card__label">{item.label}</span>
-            <span className="stat-card__value">{loading || !stats ? '—' : stats[item.key]}</span>
-            <span className="stat-card__hint">{item.hint}</span>
-          </div>
+          <Card key={item.key} className="gap-1 py-5">
+            <CardHeader className="px-5">
+              <CardDescription className="text-xs font-medium">{item.label}</CardDescription>
+              <CardTitle className="text-3xl tabular-nums">
+                {loading || !stats ? '—' : stats[item.key]}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-muted-foreground px-5 text-xs">{item.hint}</CardContent>
+          </Card>
         ))}
-      </section>
+      </div>
 
-      <section className="panel">
-        <div className="toolbar">
-          <div>
-            <h3 className="section-title">快捷操作</h3>
-            <p className="form-hint">按顺序完成「加选手 → 建类型 → 建比赛 → 录成绩」的完整流程。</p>
+      <Card className="gap-4 py-5">
+        <CardHeader className="px-5">
+          <CardTitle className="text-base">快捷操作</CardTitle>
+          <CardDescription>
+            按顺序完成「加选手 → 建类型 → 建比赛 → 录成绩」的完整流程。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 px-5 sm:grid-cols-2 lg:grid-cols-4">
+          {QUICK_ACTIONS.map((action, index) => (
+            <Link
+              key={action.to}
+              to={action.to}
+              className="hover:bg-accent focus-visible:ring-ring/50 flex items-center gap-3 rounded-lg border p-4 transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+            >
+              <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                {index + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{action.title}</span>
+                <span className="text-muted-foreground block text-xs">{action.desc}</span>
+              </span>
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card className="gap-4 py-5">
+        <CardHeader className="px-5">
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+            最近比赛
+            <Button asChild variant="outline" size="sm">
+              <Link to="/admin/contests">
+                前往比赛管理
+                <ArrowRight />
+              </Link>
+            </Button>
+          </CardTitle>
+          <CardDescription>最新创建的 5 场比赛。</CardDescription>
+        </CardHeader>
+        <CardContent className="px-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">类型</TableHead>
+                  <TableHead>比赛</TableHead>
+                  <TableHead className="text-right">参赛人数</TableHead>
+                  <TableHead className="pr-5 text-right">创建时间</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-muted-foreground h-28 text-center">
+                      正在加载数据…
+                    </TableCell>
+                  </TableRow>
+                ) : !stats || stats.recentContests.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-muted-foreground h-28 text-center">
+                      还没有比赛，前往「比赛管理」创建第一场比赛。
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  stats.recentContests.map((contest) => (
+                    <TableRow key={contest.id}>
+                      <TableCell className="pl-5">
+                        {contest.typeName ? (
+                          <Badge variant="secondary">{contest.typeName}</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            未分类
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-medium">{contest.name}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {contest.participantCount}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground pr-5 text-right tabular-nums">
+                        {formatDate(contest.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
-        </div>
-        <div className="quick-actions">
-          <Link className="quick-action" to="/admin/contestants">
-            <span className="quick-action__step">1</span>
-            <span className="quick-action__body">
-              <span className="quick-action__title">录入选手</span>
-              <span className="quick-action__desc">支持单个或批量添加选手</span>
-            </span>
-          </Link>
-          <Link className="quick-action" to="/admin/contests">
-            <span className="quick-action__step">2</span>
-            <span className="quick-action__body">
-              <span className="quick-action__title">管理比赛类型</span>
-              <span className="quick-action__desc">维护牛客、C、A 等分类</span>
-            </span>
-          </Link>
-          <Link className="quick-action" to="/admin/contests?tab=contests">
-            <span className="quick-action__step">3</span>
-            <span className="quick-action__body">
-              <span className="quick-action__title">创建比赛</span>
-              <span className="quick-action__desc">选择类型，并为比赛添加参赛选手</span>
-            </span>
-          </Link>
-          <Link className="quick-action" to="/admin/scores">
-            <span className="quick-action__step">4</span>
-            <span className="quick-action__body">
-              <span className="quick-action__title">录入成绩</span>
-              <span className="quick-action__desc">按比赛批量填写选手加分</span>
-            </span>
-          </Link>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="toolbar">
-          <div>
-            <h3 className="section-title">最近比赛</h3>
-            <p className="form-hint">最新创建的 5 场比赛。</p>
-          </div>
-          <Link className="button button--soft button--sm" to="/admin/contests">
-            前往比赛管理
-          </Link>
-        </div>
-
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>类型</th>
-                <th>比赛</th>
-                <th className="col-num">参赛人数</th>
-                <th className="col-num">创建时间</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    正在加载数据…
-                  </td>
-                </tr>
-              ) : !stats || stats.recentContests.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    还没有比赛，前往「比赛管理」创建第一场比赛。
-                  </td>
-                </tr>
-              ) : (
-                stats.recentContests.map((contest) => (
-                  <tr key={contest.id}>
-                    <td>
-                      {contest.typeName ? (
-                        <span className="type-badge">{contest.typeName}</span>
-                      ) : (
-                        <span className="type-badge type-badge--empty">未分类</span>
-                      )}
-                    </td>
-                    <td className="col-strong">{contest.name}</td>
-                    <td className="col-num">{contest.participantCount}</td>
-                    <td className="col-num">{formatDate(contest.createdAt)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
   );
 }

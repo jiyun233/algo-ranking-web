@@ -1,12 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, RefreshCw, Search } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { contestApi, contestTypeApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { Alert } from '../components/Alert';
-import { ConfirmDialog } from '../components/ConfirmDialog';
+import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { BulkResultItemInput, Contest, ContestResult, ContestType } from '../types';
-
-type Notice = { tone: 'success' | 'error' | 'info'; text: string };
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 interface DraftRow {
   solved: string;
@@ -51,7 +76,6 @@ export function ScoresPage() {
   const [loadingContests, setLoadingContests] = useState(true);
   const [loadingResults, setLoadingResults] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [keyword, setKeyword] = useState('');
   const [onlyEmpty, setOnlyEmpty] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<number | null>(null);
@@ -68,7 +92,7 @@ export function ScoresPage() {
       setContests(contestResponse.items);
       setContestTypes(typeResponse.items);
     } catch (error) {
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       if (!silent) setLoadingContests(false);
     }
@@ -82,7 +106,7 @@ export function ScoresPage() {
       setDrafts(buildDrafts(response.items));
     } catch (error) {
       if (silent) return;
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       setLoadingResults(false);
     }
@@ -107,12 +131,6 @@ export function ScoresPage() {
     void loadResults(selectedId);
   }, [selectedId, loadResults]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   const sortedResults = useMemo(
     () => [...results].sort((a, b) => a.displayName.localeCompare(b.displayName, 'zh-CN')),
     [results],
@@ -123,8 +141,7 @@ export function ScoresPage() {
       const draft = drafts[result.id];
       if (!draft) return false;
       return (
-        draft.solved.trim() !== String(result.solved) ||
-        draft.alias.trim() !== (result.alias ?? '')
+        draft.solved.trim() !== String(result.solved) || draft.alias.trim() !== (result.alias ?? '')
       );
     },
     [drafts],
@@ -231,14 +248,11 @@ export function ScoresPage() {
   const handleSave = async () => {
     if (selectedId === null) return;
     if (summary.invalid > 0) {
-      setNotice({
-        tone: 'error',
-        text: `有 ${summary.invalid} 位选手的加分不是 0-100 的整数，请修正后再保存`,
-      });
+      toast.error(`有 ${summary.invalid} 位选手的加分不是 0-100 的整数，请修正后再保存`);
       return;
     }
     if (dirtyResults.length === 0) {
-      setNotice({ tone: 'info', text: '没有需要保存的修改' });
+      toast.info('没有需要保存的修改');
       return;
     }
 
@@ -253,227 +267,245 @@ export function ScoresPage() {
       const response = await contestApi.bulkUpdateResults(selectedId, items);
       setResults(response.items);
       setDrafts(buildDrafts(response.items));
-      setNotice({ tone: 'success', text: `已保存 ${items.length} 位选手的成绩` });
+      toast.success(`已保存 ${items.length} 位选手的成绩`);
       void loadContests(true);
     } catch (error) {
-      setNotice({ tone: 'error', text: toErrorMessage(error) });
+      toast.error(toErrorMessage(error));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h2 className="page-title">加分管理</h2>
-          <p className="page-description">
-            选择一场比赛后集中录入全部选手的加分。左侧列表显示每场比赛的录入进度，
-            右侧支持直接修改别名与分数，一次保存全部改动。
-          </p>
-        </div>
-        <div className="page-header__actions">
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => void loadContests()}
-            disabled={loadingContests}
-          >
-            {loadingContests ? '刷新中…' : '刷新比赛'}
-          </button>
-        </div>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="加分管理"
+        description="选择一场比赛后集中录入全部选手的加分。左侧列表显示每场比赛的录入进度，右侧支持直接修改别名与分数，一次保存全部改动。"
+      >
+        <Button variant="outline" onClick={() => void loadContests()} disabled={loadingContests}>
+          {loadingContests ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {loadingContests ? '刷新中…' : '刷新比赛'}
+        </Button>
+      </PageHeader>
 
-      {notice ? (
-        <Alert tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Alert>
-      ) : null}
-
-      <div className="score-layout">
-        <aside className="panel score-sidebar">
-          <div className="score-sidebar__head">
-            <h3 className="section-title">选择比赛</h3>
-            <span className="toolbar__hint">共 {contests.length} 场</span>
-          </div>
-
-          {loadingContests ? (
-            <p className="form-hint">正在加载比赛…</p>
-          ) : contests.length === 0 ? (
-            <p className="form-hint">
-              还没有比赛，请先到「比赛管理」创建比赛，并使用「参赛选手」按钮添加选手。
-            </p>
-          ) : (
-            <div className="score-groups">
-              {groups.map(([typeName, list]) => (
-                <div key={typeName} className="score-group">
-                  <span className="score-group__title">
-                    {typeName}
-                    <span className="score-group__count">{list.length}</span>
-                  </span>
-                  {list.map((contest) => {
-                    const percent =
-                      contest.participantCount === 0
-                        ? 0
-                        : Math.round((contest.scoredCount / contest.participantCount) * 100);
-                    const done =
-                      contest.participantCount > 0 &&
-                      contest.scoredCount === contest.participantCount;
-                    return (
-                      <button
-                        key={contest.id}
-                        type="button"
-                        className={`score-contest${
-                          contest.id === selectedId ? ' score-contest--active' : ''
-                        }`}
-                        onClick={() => handleSelect(contest.id)}
-                      >
-                        <span className="score-contest__row">
-                          <span className="score-contest__name">{contest.name}</span>
-                          <span
-                            className={`score-contest__progress-text${
-                              done ? ' score-contest__progress-text--done' : ''
-                            }`}
-                          >
-                            {contest.scoredCount}/{contest.participantCount}
+      <div className="grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <Card className="gap-3 py-5 lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+          <CardHeader className="px-5">
+            <CardTitle className="flex items-baseline justify-between gap-2 text-base">
+              选择比赛
+              <span className="text-muted-foreground text-xs font-normal">共 {contests.length} 场</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-3">
+            {loadingContests ? (
+              <p className="text-muted-foreground flex items-center gap-2 px-2 text-sm">
+                <Loader2 className="size-4 animate-spin" />
+                正在加载比赛…
+              </p>
+            ) : contests.length === 0 ? (
+              <p className="text-muted-foreground px-2 text-sm">
+                还没有比赛，请先到「比赛管理」创建比赛，并使用「参赛选手」按钮添加选手。
+              </p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {groups.map(([typeName, list]) => (
+                  <div key={typeName} className="flex flex-col gap-1.5">
+                    <div className="text-muted-foreground flex items-center gap-2 px-2 text-[11px] font-semibold tracking-wide">
+                      {typeName}
+                      <span className="bg-muted text-muted-foreground rounded-full border px-1.5 text-[10px]">
+                        {list.length}
+                      </span>
+                    </div>
+                    {list.map((contest) => {
+                      const percent =
+                        contest.participantCount === 0
+                          ? 0
+                          : Math.round((contest.scoredCount / contest.participantCount) * 100);
+                      const done =
+                        contest.participantCount > 0 &&
+                        contest.scoredCount === contest.participantCount;
+                      const active = contest.id === selectedId;
+                      return (
+                        <Button
+                          key={contest.id}
+                          type="button"
+                          variant={active ? 'secondary' : 'ghost'}
+                          className={cn(
+                            'h-auto w-full flex-col items-stretch gap-1.5 px-3 py-2 text-left',
+                            active && 'border-primary/30 border',
+                          )}
+                          onClick={() => handleSelect(contest.id)}
+                        >
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-sm font-medium">{contest.name}</span>
+                            <span
+                              className={cn(
+                                'text-muted-foreground shrink-0 text-[11px] font-semibold tabular-nums',
+                                done && 'text-emerald-600 dark:text-emerald-400',
+                              )}
+                            >
+                              {contest.scoredCount}/{contest.participantCount}
+                            </span>
                           </span>
-                        </span>
-                        <span className="score-progress">
-                          <span className="score-progress__bar" style={{ width: `${percent}%` }} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </aside>
+                          <span className="bg-muted block h-1 w-full overflow-hidden rounded-full">
+                            <span
+                              className="bg-primary block h-full rounded-full transition-[width]"
+                              style={{ width: `${percent}%` }}
+                            />
+                          </span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-        <section className="panel score-panel">
+        <Card className="gap-4 py-5">
           {selectedContest === null ? (
-            <p className="table-state">请先在左侧选择一场比赛。</p>
+            <CardContent className="px-5">
+              <p className="text-muted-foreground py-16 text-center text-sm">
+                请先在左侧选择一场比赛。
+              </p>
+            </CardContent>
           ) : (
             <>
-              <div className="score-panel__head">
-                <div>
-                  <h3 className="section-title">{selectedContest.name}</h3>
-                  <div className="score-panel__tags">
-                    {selectedContest.typeName ? (
-                      <span className="type-badge">{selectedContest.typeName}</span>
-                    ) : (
-                      <span className="type-badge type-badge--empty">未分类</span>
-                    )}
-                    <span className="cell-muted">共 {summary.count} 位选手</span>
+              <CardHeader className="gap-3 px-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-2">
+                    <CardTitle className="text-base">{selectedContest.name}</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedContest.typeName ? (
+                        <Badge variant="secondary">{selectedContest.typeName}</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          未分类
+                        </Badge>
+                      )}
+                      <span className="text-muted-foreground text-xs">
+                        共 {summary.count} 位选手
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: '已录入', value: `${summary.scored}/${summary.count}` },
+                      { label: '合计加分', value: summary.total },
+                      {
+                        label: '平均',
+                        value: summary.count ? (summary.total / summary.count).toFixed(1) : '0.0',
+                      },
+                    ].map((chip) => (
+                      <div
+                        key={chip.label}
+                        className="bg-muted/50 flex items-baseline gap-2 rounded-md border px-3 py-1.5"
+                      >
+                        <span className="text-muted-foreground text-[11px]">{chip.label}</span>
+                        <span className="text-sm font-semibold tabular-nums">{chip.value}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div className="score-summary">
-                  <span className="summary-chip">
-                    <span className="summary-chip__label">已录入</span>
-                    <span className="summary-chip__value">
-                      {summary.scored}/{summary.count}
-                    </span>
-                  </span>
-                  <span className="summary-chip">
-                    <span className="summary-chip__label">合计加分</span>
-                    <span className="summary-chip__value">{summary.total}</span>
-                  </span>
-                  <span className="summary-chip">
-                    <span className="summary-chip__label">平均</span>
-                    <span className="summary-chip__value">
-                      {summary.count ? (summary.total / summary.count).toFixed(1) : '0.0'}
-                    </span>
-                  </span>
-                </div>
-              </div>
+              </CardHeader>
 
-              <div className="toolbar">
-                <div className="toolbar__group">
-                  <div className="score-search">
-                    <input
-                      className="input input--sm"
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 px-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative">
+                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                    <Input
                       type="search"
                       placeholder="搜索选手或别名"
+                      className="h-8 w-[200px] pl-8"
                       value={keyword}
                       onChange={(event) => setKeyword(event.target.value)}
                     />
                   </div>
-                  <label className="field field--inline">
-                    <input
-                      type="checkbox"
+                  <Label className="gap-2 text-sm font-normal">
+                    <Checkbox
                       checked={onlyEmpty}
-                      onChange={(event) => setOnlyEmpty(event.target.checked)}
+                      onCheckedChange={(value) => setOnlyEmpty(value === true)}
                     />
-                    <span className="field__label">只看未录入</span>
-                  </label>
+                    只看未录入
+                  </Label>
                 </div>
-                <div className="toolbar__group">
-                  <button
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
                     type="button"
-                    className="button button--ghost button--sm"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setDrafts(buildDrafts(results))}
                     disabled={saving || dirtyResults.length === 0}
                   >
                     撤销修改
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="button button--primary"
                     onClick={() => void handleSave()}
                     disabled={saving || dirtyResults.length === 0}
                   >
+                    {saving ? <Loader2 className="animate-spin" /> : null}
                     {saving
                       ? '保存中…'
                       : dirtyResults.length > 0
                         ? `保存 ${dirtyResults.length} 条修改`
                         : '已是最新'}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </CardContent>
 
-              <div className="table-wrapper score-table">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th className="col-index">#</th>
-                      <th>选手</th>
-                      <th className="col-alias">本场别名</th>
-                      <th className="col-num">加分</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <div className="overflow-x-auto border-t">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[52px] pl-5">#</TableHead>
+                      <TableHead>选手</TableHead>
+                      <TableHead className="w-[220px]">本场别名</TableHead>
+                      <TableHead className="w-[120px] pr-5 text-right">加分</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {loadingResults ? (
-                      <tr>
-                        <td colSpan={4} className="table-state">
-                          正在加载成绩…
-                        </td>
-                      </tr>
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                          <span className="inline-flex items-center gap-2">
+                            <Loader2 className="size-4 animate-spin" />
+                            正在加载成绩…
+                          </span>
+                        </TableCell>
+                      </TableRow>
                     ) : visibleResults.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="table-state">
+                      <TableRow>
+                        <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
                           {results.length === 0
                             ? '该比赛还没有参赛选手，请到「比赛管理」使用「参赛选手」按钮添加。'
                             : '没有符合条件的选手。'}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : (
                       visibleResults.map((result, index) => {
                         const draft = drafts[result.id] ?? EMPTY_DRAFT;
                         const dirty = dirtyIds.has(result.id);
                         return (
-                          <tr key={result.id} className={dirty ? 'row--dirty' : undefined}>
-                            <td className="col-index cell-muted">{index + 1}</td>
-                            <td>
-                              <span className="col-strong">{result.contestantName}</span>
+                          <TableRow
+                            key={result.id}
+                            className={cn(dirty && 'bg-amber-50/70 dark:bg-amber-500/10')}
+                          >
+                            <TableCell className="text-muted-foreground pl-5 tabular-nums">
+                              {index + 1}
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-medium">{result.contestantName}</div>
                               {result.alias ? (
-                                <span className="cell-muted score-display">
+                                <div className="text-muted-foreground text-xs">
                                   排行榜显示「{result.alias}」
-                                </span>
+                                </div>
                               ) : null}
-                            </td>
-                            <td>
-                              <input
-                                className="input input--sm"
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                className="h-8"
                                 value={draft.alias}
                                 placeholder={result.contestantName}
                                 onChange={(event) =>
@@ -486,9 +518,9 @@ export function ScoresPage() {
                                   }
                                 }}
                               />
-                            </td>
-                            <td className="col-num">
-                              <input
+                            </TableCell>
+                            <TableCell className="pr-5 text-right">
+                              <Input
                                 ref={(element) => {
                                   if (element) {
                                     solvedRefs.current.set(result.id, element);
@@ -496,11 +528,10 @@ export function ScoresPage() {
                                     solvedRefs.current.delete(result.id);
                                   }
                                 }}
-                                className={`input input--compact${
-                                  isSolvedValid(draft) ? '' : ' input--invalid'
-                                }`}
+                                className="ml-auto h-8 w-20 text-right tabular-nums"
                                 value={draft.solved}
                                 inputMode="numeric"
+                                aria-invalid={!isSolvedValid(draft)}
                                 onChange={(event) =>
                                   updateDraft(result.id, { solved: event.target.value })
                                 }
@@ -514,38 +545,53 @@ export function ScoresPage() {
                                   }
                                 }}
                               />
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         );
                       })
                     )}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
 
-              <p className="form-hint">
+              <p className="text-muted-foreground px-5 text-xs">
                 提示：在「加分」输入框按 Enter 或 ↓ 可跳到下一位选手，↑ 返回上一位；别名留空时排行榜显示选手原名。
               </p>
             </>
           )}
-        </section>
+        </Card>
       </div>
 
-      <ConfirmDialog
+      <AlertDialog
         open={pendingSwitch !== null}
-        title="放弃未保存的修改？"
-        message="当前比赛还有未保存的成绩修改，切换比赛会丢失这些改动。"
-        confirmText="放弃并切换"
-        onCancel={() => setPendingSwitch(null)}
-        onConfirm={() => {
-          if (pendingSwitch !== null) {
-            setSelectedId(pendingSwitch);
-            setKeyword('');
-            setOnlyEmpty(false);
-          }
-          setPendingSwitch(null);
+        onOpenChange={(open) => {
+          if (!open) setPendingSwitch(null);
         }}
-      />
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
+            <AlertDialogDescription>
+              当前比赛还有未保存的成绩修改，切换比赛会丢失这些改动。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingSwitch !== null) {
+                  setSelectedId(pendingSwitch);
+                  setKeyword('');
+                  setOnlyEmpty(false);
+                }
+                setPendingSwitch(null);
+              }}
+            >
+              放弃并切换
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

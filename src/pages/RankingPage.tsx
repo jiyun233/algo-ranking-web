@@ -1,10 +1,35 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Loader2, Search } from 'lucide-react';
+
 import { contestApi, rankingApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { Alert } from '../components/Alert';
+import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestantContestEntry, RankingEntry } from '../types';
 import { initials } from '../utils/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 type Selection = 'overall' | number;
 type TypeFilter = 'all' | number | 'none';
@@ -41,9 +66,7 @@ export function RankingPage() {
       setError(null);
       try {
         if (target === 'overall') {
-          const data = await rankingApi.overall(
-            type === 'all' ? undefined : { typeId: type },
-          );
+          const data = await rankingApi.overall(type === 'all' ? undefined : { typeId: type });
           setEntries(data.items);
           setActiveContest(null);
         } else {
@@ -134,8 +157,7 @@ export function RankingPage() {
     }
     if (selection === 'overall') return;
     const contest = contests.find((item) => item.id === selection);
-    const matches =
-      value === 'none' ? contest?.typeId === null : contest?.typeId === value;
+    const matches = value === 'none' ? contest?.typeId === null : contest?.typeId === value;
     if (!matches) setSelection('overall');
   };
 
@@ -164,154 +186,181 @@ export function RankingPage() {
     }
   };
 
-  return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h2 className="page-title">排行榜</h2>
-          <p className="page-description">
-            按分数从高到低排序，有分数且排名前十的选手上榜，未上榜选手同样列出。
-          </p>
-        </div>
-        <div className="page-header__actions">
-          <span className="pill">
-            {mode === 'overall' ? (activeTypeLabel ? '类型总榜' : '总榜') : '单场榜'}
-          </span>
-        </div>
-      </header>
+  const emptyHint =
+    mode === 'overall'
+      ? activeTypeLabel
+        ? `「${activeTypeLabel}」类型下暂无录分记录，请先录入成绩。`
+        : '暂无选手，请先在「选手管理」中添加选手。'
+      : '该比赛暂无参赛选手，请先在「比赛管理」中选择参赛选手。';
 
-      <section className="panel">
-        <div className="toolbar">
-          <div className="toolbar__group">
-            <label className="field field--inline">
-              <span className="field__label">类型</span>
-              <select
-                className="input"
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="排行榜"
+        description="按分数从高到低排序，有分数且排名前十的选手上榜，未上榜选手同样列出。"
+      >
+        <Badge variant="secondary">
+          {mode === 'overall' ? (activeTypeLabel ? '类型总榜' : '总榜') : '单场榜'}
+        </Badge>
+      </PageHeader>
+
+      <Card className="gap-4 py-5">
+        <CardContent className="px-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs font-medium">类型</span>
+              <Select
                 value={typeFilter === 'all' ? 'all' : typeFilter === 'none' ? 'none' : String(typeFilter)}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  handleTypeChange(value === 'all' ? 'all' : value === 'none' ? 'none' : Number(value));
-                }}
+                onValueChange={(value) =>
+                  handleTypeChange(
+                    value === 'all' ? 'all' : value === 'none' ? 'none' : Number(value),
+                  )
+                }
               >
-                <option value="all">全部类型</option>
-                {typeOptions.map((option) => (
-                  <option key={option.value} value={String(option.value)}>
-                    {option.label}
-                  </option>
-                ))}
-                {hasUntypedContest ? <option value="none">未分类</option> : null}
-              </select>
-            </label>
-            <label className="field field--inline">
-              <span className="field__label">比赛</span>
-              <select
-                className="input"
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="选择类型" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部类型</SelectItem>
+                  {typeOptions.map((option) => (
+                    <SelectItem key={option.value} value={String(option.value)}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                  {hasUntypedContest ? <SelectItem value="none">未分类</SelectItem> : null}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs font-medium">比赛</span>
+              <Select
                 value={selection === 'overall' ? 'overall' : String(selection)}
                 disabled={typeFilter === 'all'}
-                onChange={(event) => {
-                  const value = event.target.value;
+                onValueChange={(value) => {
                   setSelection(value === 'overall' ? 'overall' : Number(value));
                   setKeyword('');
                 }}
               >
-                {typeFilter === 'all' ? (
-                  <option value="overall">请先选择比赛类型</option>
+                <SelectTrigger className="w-[240px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="overall">
+                    {typeFilter === 'all' ? '请先选择比赛类型' : `总排行榜（${activeTypeLabel}）`}
+                  </SelectItem>
+                  {filteredGroups.map(([groupName, items]) => (
+                    <SelectGroup key={groupName}>
+                      <SelectLabel>{groupName}</SelectLabel>
+                      {items.map((contest) => (
+                        <SelectItem key={contest.id} value={String(contest.id)}>
+                          {contest.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs font-medium">筛选</span>
+              <div className="relative">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                <Input
+                  type="search"
+                  placeholder="搜索选手姓名"
+                  className="w-[200px] pl-8"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                />
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="ml-auto"
+              onClick={() => void loadRanking(selection, typeFilter)}
+              disabled={loading}
+            >
+              {loading ? <Loader2 className="animate-spin" /> : null}
+              {loading ? '刷新中…' : '刷新数据'}
+            </Button>
+          </div>
+
+          {error ? (
+            <Alert variant="destructive" className="mt-4">
+              <AlertDescription className="flex items-center justify-between gap-3">
+                <span>{error}</span>
+                <Button variant="ghost" size="sm" onClick={() => setError(null)}>
+                  关闭
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {activeContest ? (
+            <div className="bg-muted/40 mt-4 flex flex-col gap-1 rounded-lg border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {activeContest.typeName ? (
+                  <Badge variant="secondary">{activeContest.typeName}</Badge>
                 ) : (
-                  <>
-                    <option value="overall">总排行榜（{activeTypeLabel}）</option>
-                    {filteredGroups.map(([typeName, items]) => (
-                      <optgroup key={typeName} label={typeName}>
-                        {items.map((contest) => (
-                          <option key={contest.id} value={contest.id}>
-                            {contest.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </>
+                  <Badge variant="outline" className="text-muted-foreground">
+                    未分类
+                  </Badge>
                 )}
-              </select>
-            </label>
-            <label className="field field--inline">
-              <span className="field__label">筛选</span>
-              <input
-                className="input"
-                type="search"
-                placeholder="搜索选手姓名"
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => void loadRanking(selection, typeFilter)}
-            disabled={loading}
-          >
-            {loading ? '刷新中…' : '刷新数据'}
-          </button>
-        </div>
-
-        {error ? (
-          <Alert tone="error" onClose={() => setError(null)}>
-            {error}
-          </Alert>
-        ) : null}
-
-        {activeContest ? (
-          <div className="contest-banner">
-            <div className="contest-banner__main">
-              {activeContest.typeName ? (
-                <span className="type-badge">{activeContest.typeName}</span>
-              ) : (
-                <span className="type-badge type-badge--empty">未分类</span>
-              )}
-              <span className="contest-banner__title">{activeContest.name}</span>
+                <span className="text-sm font-semibold">{activeContest.name}</span>
+              </div>
+              <span className="text-muted-foreground text-xs">
+                参赛 {activeContest.participantCount} 人
+              </span>
             </div>
-            <div className="contest-banner__meta">参赛 {activeContest.participantCount} 人</div>
-          </div>
-        ) : activeTypeLabel ? (
-          <div className="contest-banner">
-            <div className="contest-banner__main">
-              {typeFilter === 'none' ? (
-                <span className="type-badge type-badge--empty">未分类</span>
-              ) : (
-                <span className="type-badge">{activeTypeLabel}</span>
-              )}
-              <span className="contest-banner__title">类型总榜</span>
+          ) : activeTypeLabel ? (
+            <div className="bg-muted/40 mt-4 flex flex-col gap-1 rounded-lg border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {typeFilter === 'none' ? (
+                  <Badge variant="outline" className="text-muted-foreground">
+                    未分类
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary">{activeTypeLabel}</Badge>
+                )}
+                <span className="text-sm font-semibold">类型总榜</span>
+              </div>
+              <span className="text-muted-foreground text-xs">
+                共 {typeFilteredContests.length} 场比赛
+              </span>
             </div>
-            <div className="contest-banner__meta">共 {typeFilteredContests.length} 场比赛</div>
-          </div>
-        ) : null}
+          ) : null}
+        </CardContent>
 
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th className="col-rank">排名</th>
-                <th>选手</th>
-                <th className="col-num">加了多少分</th>
-                <th className="col-toggle" aria-label="参赛明细" />
-              </tr>
-            </thead>
-            <tbody>
+        <div className="overflow-x-auto border-t">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[90px] pl-5">排名</TableHead>
+                <TableHead>选手</TableHead>
+                <TableHead className="text-right">加了多少分</TableHead>
+                <TableHead className="w-[56px] pr-5 text-right">明细</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {loading ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    正在加载排名数据…
-                  </td>
-                </tr>
+                <TableRow>
+                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="size-4 animate-spin" />
+                      正在加载排名数据…
+                    </span>
+                  </TableCell>
+                </TableRow>
               ) : filteredEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="table-state">
-                    {mode === 'overall'
-                      ? activeTypeLabel
-                        ? `「${activeTypeLabel}」类型下暂无录分记录，请先录入成绩。`
-                        : '暂无选手，请先在「选手管理」中添加选手。'
-                      : '该比赛暂无参赛选手，请先在「比赛管理」中选择参赛选手。'}
-                  </td>
-                </tr>
+                <TableRow>
+                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                    {emptyHint}
+                  </TableCell>
+                </TableRow>
               ) : (
                 filteredEntries.map((entry) => {
                   const expanded = expandedId === entry.contestantId;
@@ -320,94 +369,130 @@ export function RankingPage() {
                   const ranked = rank !== null;
                   return (
                     <Fragment key={entry.contestantId}>
-                      <tr className={ranked && rank <= 3 ? 'row--top' : undefined}>
-                        <td>
-                          <span
-                            className={
-                              ranked
-                                ? `rank-badge${rank <= 3 ? ` rank-badge--${rank}` : ''}`
-                                : 'rank-badge rank-badge--none'
-                            }
-                          >
-                            {ranked ? rank : '未上榜'}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="contestant-cell">
-                            <span className="avatar">{initials(entry.name)}</span>
-                            <div>
-                              <div className="contestant-cell__name">{entry.name}</div>
+                      <TableRow>
+                        <TableCell className="pl-5">
+                          {ranked ? (
+                            <Badge
+                              variant={rank <= 3 ? 'default' : 'secondary'}
+                              className="min-w-9 justify-center tabular-nums"
+                            >
+                              {rank}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground">
+                              未上榜
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                              {initials(entry.name)}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">{entry.name}</div>
                               {entry.name !== entry.originName ? (
-                                <div className="contestant-cell__meta">
+                                <div className="text-muted-foreground text-xs">
                                   原名 {entry.originName}
                                 </div>
                               ) : null}
                             </div>
                           </div>
-                        </td>
-                        <td className="col-num col-strong">{entry.solved}</td>
-                        <td className="col-toggle">
-                          <button
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {entry.solved}
+                        </TableCell>
+                        <TableCell className="pr-5 text-right">
+                          <Button
                             type="button"
-                            className={`row-toggle${expanded ? ' row-toggle--open' : ''}`}
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
                             aria-expanded={expanded}
                             aria-label={`展开 ${entry.name} 的参赛明细`}
                             onClick={() => void toggleExpand(entry.contestantId)}
                           >
-                            <span className="row-toggle__icon" aria-hidden="true">
-                              ▸
-                            </span>
-                          </button>
-                        </td>
-                      </tr>
+                            <ChevronRight
+                              className={cn('transition-transform', expanded && 'rotate-90')}
+                            />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+
                       {expanded ? (
-                        <tr className="row-detail">
-                          <td colSpan={4}>
+                        <TableRow className="bg-muted/30 hover:bg-muted/30">
+                          <TableCell colSpan={4} className="px-5 py-4">
                             {detailError ? (
-                              <Alert tone="error" onClose={() => setDetailError(null)}>
-                                {detailError}
+                              <Alert variant="destructive">
+                                <AlertDescription className="flex items-center justify-between gap-3">
+                                  <span>{detailError}</span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setDetailError(null)}
+                                  >
+                                    关闭
+                                  </Button>
+                                </AlertDescription>
                               </Alert>
                             ) : detailLoadingId === entry.contestantId ? (
-                              <div className="detail-state">正在加载参赛明细…</div>
+                              <span className="text-muted-foreground inline-flex items-center gap-2 text-sm">
+                                <Loader2 className="size-4 animate-spin" />
+                                正在加载参赛明细…
+                              </span>
                             ) : items && items.length > 0 ? (
-                              <ul className="detail-list">
+                              <ul className="flex flex-col gap-2">
                                 {items.map((item) => (
-                                  <li key={item.contestId} className="detail-list__item">
-                                    <span className="detail-list__name">
+                                  <li
+                                    key={item.contestId}
+                                    className="bg-background flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2"
+                                  >
+                                    <span className="flex min-w-0 items-center gap-2">
                                       {item.typeName ? (
-                                        <span className="type-badge type-badge--sm">{item.typeName}</span>
+                                        <Badge variant="secondary" className="shrink-0">
+                                          {item.typeName}
+                                        </Badge>
                                       ) : (
-                                        <span className="type-badge type-badge--sm type-badge--empty">
+                                        <Badge
+                                          variant="outline"
+                                          className="text-muted-foreground shrink-0"
+                                        >
                                           未分类
-                                        </span>
+                                        </Badge>
                                       )}
-                                      <span className="detail-list__contest">{item.contestName}</span>
+                                      <span className="truncate text-sm font-medium">
+                                        {item.contestName}
+                                      </span>
                                     </span>
-                                    <span className="detail-list__side">
+                                    <span className="flex items-center gap-3">
                                       {item.alias && item.alias !== item.contestantName ? (
-                                        <span className="detail-list__person">
+                                        <span className="text-muted-foreground text-xs">
                                           本场名称 {item.alias}
                                         </span>
                                       ) : null}
-                                      <span className="detail-list__score">加 {item.solved} 分</span>
+                                      <span className="text-sm font-semibold tabular-nums">
+                                        加 {item.solved} 分
+                                      </span>
                                     </span>
                                   </li>
                                 ))}
                               </ul>
                             ) : (
-                              <div className="detail-state">该选手尚未参加任何比赛。</div>
+                              <span className="text-muted-foreground text-sm">
+                                该选手尚未参加任何比赛。
+                              </span>
                             )}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ) : null}
                     </Fragment>
                   );
                 })
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

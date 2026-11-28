@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminGate } from './components/AdminGate';
 import { AppLayout } from './components/AppLayout';
+import { Toaster } from './components/ui/sonner';
 import { ContestsPage } from './pages/ContestsPage';
 import { ContestantsPage } from './pages/ContestantsPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -63,6 +64,7 @@ export function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <Toaster position="top-center" richColors closeButton />
     </BrowserRouter>
   );
 }

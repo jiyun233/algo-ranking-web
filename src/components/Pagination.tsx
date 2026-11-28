@@ -1,3 +1,7 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+
 interface PaginationProps {
   page: number;
   pageSize: number;
@@ -11,30 +15,34 @@ export function Pagination({ page, pageSize, total, onChange }: PaginationProps)
   const rangeEnd = Math.min(total, page * pageSize);
 
   return (
-    <div className="pagination">
-      <span className="pagination__info">
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <span className="text-muted-foreground">
         共 {total} 条 · 当前显示 {rangeStart}-{rangeEnd} 条
       </span>
-      <div className="pagination__controls">
-        <button
+      <div className="flex items-center gap-2">
+        <Button
           type="button"
-          className="button button--ghost button--sm"
+          variant="outline"
+          size="sm"
           onClick={() => onChange(page - 1)}
           disabled={page <= 1}
         >
+          <ChevronLeft />
           上一页
-        </button>
-        <span className="pagination__page">
+        </Button>
+        <span className="text-muted-foreground min-w-14 text-center tabular-nums">
           {page} / {totalPages}
         </span>
-        <button
+        <Button
           type="button"
-          className="button button--ghost button--sm"
+          variant="outline"
+          size="sm"
           onClick={() => onChange(page + 1)}
           disabled={page >= totalPages}
         >
           下一页
-        </button>
+          <ChevronRight />
+        </Button>
       </div>
     </div>
   );

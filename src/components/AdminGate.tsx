@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { Loader2, ShieldCheck } from 'lucide-react';
+
 import { authApi } from '../api';
 import { setUnauthorizedHandler, toErrorMessage } from '../api/http';
 import { AdminSessionContext } from '../hooks/useAdminSession';
-import { Alert } from './Alert';
 import { AppLayout } from './AppLayout';
+import { PageHeader } from './page-header';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 type GateState = 'checking' | 'locked' | 'unlocked';
 
@@ -76,28 +89,37 @@ export function AdminGate({ children }: AdminGateProps) {
 
   return (
     <AppLayout mode="public">
-      <div className="page gate">
-        <header className="page-header">
-          <div>
-            <h2 className="page-title">管理后台验证</h2>
-            <p className="page-description">请输入管理员密码，验证通过后才能进入管理后台。</p>
-          </div>
-        </header>
-        <section className="panel gate__panel">
-          {state === 'checking' ? (
-            <p className="form-hint">正在校验登录状态…</p>
-          ) : (
-            <>
-              {error ? (
-                <Alert tone="error" onClose={() => setError(null)}>
-                  {error}
-                </Alert>
-              ) : null}
-              <form className="form-grid" onSubmit={handleSubmit}>
-                <label className="field">
-                  <span className="field__label">管理员密码</span>
-                  <input
-                    className="input"
+      <div className="mx-auto flex max-w-md flex-col gap-6 pt-6">
+        <PageHeader
+          title="管理后台验证"
+          description="请输入管理员密码，验证通过后才能进入管理后台。"
+        />
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="size-4" />
+              管理员登录
+            </CardTitle>
+            <CardDescription>登录状态会在 12 小时内保持有效。</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {state === 'checking' ? (
+              <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                <Loader2 className="size-4 animate-spin" />
+                正在校验登录状态…
+              </div>
+            ) : (
+              <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+                {error ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                ) : null}
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="admin-password">管理员密码</Label>
+                  <Input
+                    id="admin-password"
                     type="password"
                     autoFocus
                     autoComplete="current-password"
@@ -105,14 +127,21 @@ export function AdminGate({ children }: AdminGateProps) {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                   />
-                </label>
-                <button type="submit" className="button button--primary" disabled={checking}>
-                  {checking ? '验证中…' : '进入管理后台'}
-                </button>
+                </div>
+                <Button type="submit" className="w-full" disabled={checking}>
+                  {checking ? (
+                    <>
+                      <Loader2 className="animate-spin" />
+                      验证中…
+                    </>
+                  ) : (
+                    '进入管理后台'
+                  )}
+                </Button>
               </form>
-            </>
-          )}
-        </section>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
   );
