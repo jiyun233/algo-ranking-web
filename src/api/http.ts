@@ -1,5 +1,11 @@
-/** 部署到静态托管（如 GitHub Pages）时，通过 VITE_API_BASE_URL 指向后端，例如 https://api.example.com */
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || '/api').replace(/\/+$/, '');
+/**
+ * 接口地址：优先读取 VITE_API_BASE_URL；
+ * 开发态走 vite 代理的相对路径 /api，生产构建（静态托管）直接请求线上后端。
+ */
+const PROD_API_BASE = 'https://algo-api.moeneko.cc/api';
+const BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL?.trim() || (import.meta.env.DEV ? '/api' : PROD_API_BASE)
+).replace(/\/+$/, '');
 
 export const clientId =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
