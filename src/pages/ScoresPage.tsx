@@ -566,7 +566,7 @@ export function ScoresPage() {
                                 <span
                                   className={cn(
                                     'text-muted-foreground shrink-0 text-[11px] font-semibold tabular-nums',
-                                    done && 'text-emerald-600 dark:text-emerald-400',
+                                    done && 'text-[color:var(--board-good)]',
                                   )}
                                 >
                                   {contest.scoredCount}/{contest.participantCount}
@@ -788,7 +788,7 @@ export function ScoresPage() {
                               <TableRow
                                 key={result.id}
                                 className={cn(
-                                  dirty && 'bg-amber-50/70 dark:bg-amber-500/10',
+                                  dirty && 'bg-warning-wash',
                                   !result.counted && 'opacity-60',
                                 )}
                               >
@@ -849,7 +849,7 @@ export function ScoresPage() {
                                         className={cn(
                                           'h-7 w-[88px] text-xs',
                                           result.status !== 'normal' &&
-                                            'border-amber-500/60 text-amber-700 dark:text-amber-400',
+                                            'border-warning/60 text-warning',
                                         )}
                                       >
                                         <SelectValue />

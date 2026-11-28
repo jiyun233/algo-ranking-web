@@ -1,0 +1,78 @@
+@layer components {
+  .ui-menu, .ui-dialog {
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background: var(--popover);
+    box-shadow: var(--overlay-shadow);
+  }
+  .ui-menu {
+    z-index: 50;
+    min-width: 8rem;
+    color: var(--popover-foreground);
+    font: 450 var(--board-type-body)/1.4 var(--board-font);
+    outline: none;
+  }
+  .ui-select-menu { overflow: hidden; }
+  .ui-select-menu[data-position='popper'] {
+    width: min(max(10rem, var(--radix-select-trigger-width)), var(--radix-select-content-available-width));
+    min-width: 0;
+    max-height: min(26rem, var(--radix-select-content-available-height));
+  }
+  .ui-action-menu {
+    max-width: var(--radix-dropdown-menu-content-available-width);
+    max-height: var(--radix-dropdown-menu-content-available-height);
+    overflow: auto;
+    padding: .25rem;
+  }
+  .ui-menu-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.25rem;
+    padding: .4rem .65rem;
+    border-radius: calc(var(--radius) - 4px);
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+  }
+  .ui-menu-row + .ui-menu-row { margin-top: 2px; }
+  .ui-menu-row svg { width: 1rem; height: 1rem; flex: none; pointer-events: none; }
+  .ui-menu-choice { padding-inline-end: 2.25rem; }
+  .ui-menu-mark { position: absolute; inset-inline-end: .65rem; display: grid; place-items: center; color: var(--primary); }
+  [data-slot='select-item-text'] { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .ui-menu-row[data-highlighted], .ui-menu-row[data-state='open'] { background: var(--secondary); color: var(--foreground); }
+  .ui-menu-row[data-state='checked'] { background: var(--accent); color: var(--accent-foreground); font-weight: 600; }
+  .ui-menu-row[data-highlighted]:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
+  .ui-menu-row[data-variant='destructive'] { color: var(--destructive); }
+  .ui-menu-row[data-variant='destructive'][data-highlighted] { background: var(--board-bad-wash); }
+  .ui-menu-row[data-disabled] { color: var(--muted-foreground); cursor: default; opacity: .65; }
+  .ui-menu-label { display: block; padding: .4rem .65rem; color: var(--muted-foreground); font-size: var(--board-type-label); font-weight: 550; }
+  .ui-menu-row[data-inset='true'], .ui-menu-label[data-inset='true'] { padding-inline-start: 2rem; }
+  .ui-menu-scroll { display: grid; place-items: center; padding: .2rem; background: var(--muted); color: var(--muted-foreground); }
+  .ui-dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; color: var(--foreground); }
+  .ui-dialog[data-has-close='true'] [data-slot='dialog-header'] { padding-inline-end: 1.75rem; }
+  .ui-scrim { background: var(--overlay-shade); }
+  @media (pointer: coarse) { .ui-menu-row { min-height: 2.75rem; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-menu[data-state='open'] { animation: ui-menu-appear 100ms ease-out; }
+    @keyframes ui-menu-appear { from { opacity: 0; } to { opacity: 1; } }
+  }
+}
+
+/* Sonner supplies its own stylesheet outside Tailwind's layers. */
+.ui-toaster[data-sonner-toaster][data-sonner-theme] {
+  font-family: var(--board-font);
+  --border-radius: var(--radius);
+  --normal-bg: var(--popover); --normal-text: var(--foreground); --normal-border: var(--input);
+  --normal-bg-hover: var(--muted); --normal-border-hover: var(--ring);
+  --success-bg: var(--board-good-wash); --success-text: var(--board-good);
+  --info-bg: var(--accent); --info-text: var(--accent-foreground);
+  --warning-bg: var(--warning-wash); --warning-text: var(--warning);
+  --error-bg: var(--board-bad-wash); --error-text: var(--destructive);
+  --success-border: color-mix(in srgb, var(--success-text) 28%, var(--success-bg));
+  --info-border: color-mix(in srgb, var(--info-text) 28%, var(--info-bg));
+  --warning-border: color-mix(in srgb, var(--warning-text) 28%, var(--warning-bg));
+  --error-border: color-mix(in srgb, var(--error-text) 28%, var(--error-bg));
+}
+.ui-toaster [data-sonner-toast][data-styled='true'] { font-size: var(--board-type-label); box-shadow: var(--overlay-shadow); }

@@ -79,6 +79,8 @@ export interface ContestResult {
 }
 
 export interface RankingEntry {
+  /** 仅单场有官方名次时可用；不受计分标记影响。 */
+  externalRank?: number | null;
   rank: number | null;
   contestantId: number;
   name: string;
@@ -212,6 +214,8 @@ export interface ContestDetailRow {
   resultId: number;
   contestantId: number;
   name: string;
+  /** 本榜正式名次。旧接口可能缺省；不计分选手不占正式名次。 */
+  rank?: number | null;
   acCount: number;
   penalty: number;
   /** 平台总分，按总分赛制（牛客 OI / IOI / 周赛）才有值 */

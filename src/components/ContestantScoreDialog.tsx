@@ -239,8 +239,8 @@ export function ContestantScoreDialog({ contestant, onClose, onChanged }: Props)
                       <span
                         className={
                           item.points > 0
-                            ? 'w-12 shrink-0 text-right text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'
-                            : 'w-12 shrink-0 text-right text-sm font-semibold text-rose-600 tabular-nums dark:text-rose-400'
+                            ? 'w-12 shrink-0 text-right text-sm font-semibold tabular-nums text-[color:var(--board-good)]'
+                            : 'w-12 shrink-0 text-right text-sm font-semibold tabular-nums text-destructive'
                         }
                       >
                         {item.points > 0 ? `+${item.points}` : item.points}

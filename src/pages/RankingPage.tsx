@@ -1,52 +1,48 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Loader2, Search } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, ChevronRight, Info, Loader2, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { changeLogApi, contestApi, rankingApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { PageHeader } from '../components/page-header';
+import { BoardCheatingLegend, BoardMedalLegend, BoardPoints, BoardRank, BoardStatus } from '../components/BoardResult';
+import { placePointStandings } from '../utils/board-places';
+import { ScoreChangeHistory } from '../components/ScoreChangeHistory';
 import { useLiveData } from '../hooks/useLiveData';
-import type {
-  Contest,
-  ContestantContestEntry,
-  RankingEntry,
-  ScoreChangeKind,
-  ScoreChangeLog,
-} from '../types';
-import { formatDateTime, initials, resultStatusText } from '../utils/format';
+import type { Contest, ContestantContestEntry, RankingEntry, ScoreChangeKind, ScoreChangeLog } from '../types';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import '../styles/standings.css';
 
 type Selection = 'overall' | number;
 type TypeFilter = 'all' | number | 'none';
 type LogKindFilter = 'all' | ScoreChangeKind;
 
-const LOG_KIND_LABELS: Record<ScoreChangeKind, string> = {
-  contest: '比赛改分',
-  adjustment: '积分调整',
-  total: '设置总分',
-};
+function ContestHistory({ items }: { items: ContestantContestEntry[] }) {
+  if (!items.length) return <p>该选手尚未参加任何比赛。</p>;
+  return (
+    <ul className="entry-contests" aria-label="个人参赛明细">
+      {items.map((item) => (
+        <li key={item.contestId} data-counted={item.counted}>
+          <div className="entry-contest-copy">
+            <div className="entry-contest-title">
+              <Link to={`/details?contest=${item.contestId}`}>{item.contestName}</Link>
+              <BoardStatus status={item.status} reason={item.statusReason} />
+            </div>
+            <div className="entry-meta">
+              <span>{item.typeName ?? '未分类'}</span>
+              {item.alias && item.alias !== item.contestantName && <span>本场名称：{item.alias}</span>}
+              {!item.counted && <span>不计分</span>}
+            </div>
+          </div>
+          <div className="entry-contest-points"><span>{item.counted ? '加分' : '记录分'}</span> <b><BoardPoints points={item.solved} contestStatus={item.status} /></b></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function RankingPage() {
   const [contests, setContests] = useState<Contest[]>([]);
@@ -65,6 +61,9 @@ export function RankingPage() {
   const [logLoading, setLogLoading] = useState(true);
   const [logKeyword, setLogKeyword] = useState('');
   const [logKind, setLogKind] = useState<LogKindFilter>('all');
+
+  const rankingRequest = useRef(0);
+  const historyRequest = useRef(0);
 
   const loadLogs = useCallback(async (silent = false) => {
     if (!silent) setLogLoading(true);
@@ -98,7 +97,9 @@ export function RankingPage() {
 
   const loadRanking = useCallback(
     async (target: Selection, type: TypeFilter = 'all', silent = false) => {
+      const request = ++rankingRequest.current;
       if (!silent) {
+        historyRequest.current++;
         setLoading(true);
         setExpandedId(null);
         setDetails({});
@@ -108,19 +109,21 @@ export function RankingPage() {
       try {
         if (target === 'overall') {
           const data = await rankingApi.overall(type === 'all' ? undefined : { typeId: type });
+          if (request !== rankingRequest.current) return;
           setEntries(data.items);
           setActiveContest(null);
         } else {
           const data = await rankingApi.byContest(target);
+          if (request !== rankingRequest.current) return;
           setEntries(data.items);
           setActiveContest(data.contest);
         }
       } catch (err) {
-        if (silent) return;
+        if (silent || request !== rankingRequest.current) return;
         setEntries([]);
         setError(toErrorMessage(err));
       } finally {
-        setLoading(false);
+        if (request === rankingRequest.current) setLoading(false);
       }
     },
     [],
@@ -203,531 +206,168 @@ export function RankingPage() {
     if (!matches) setSelection('overall');
   };
 
+  const placedEntries = useMemo(() => placePointStandings(entries), [entries]);
   const filteredEntries = useMemo(() => {
     const normalized = keyword.trim().toLowerCase();
-    if (!normalized) return entries;
-    return entries.filter((entry) => entry.name.toLowerCase().includes(normalized));
-  }, [entries, keyword]);
+    if (!normalized) return placedEntries;
+    return placedEntries.filter((entry) => [entry.name, entry.originName].some((name) => name.toLowerCase().includes(normalized)));
+  }, [placedEntries, keyword]);
 
   const toggleExpand = async (contestantId: number) => {
+    const request = ++historyRequest.current;
     if (expandedId === contestantId) {
       setExpandedId(null);
       return;
     }
     setExpandedId(contestantId);
     setDetailError(null);
-    if (details[contestantId]) return;
+    if (details[contestantId]) {
+      setDetailLoadingId(null);
+      return;
+    }
     setDetailLoadingId(contestantId);
     try {
       const data = await rankingApi.contestantContests(contestantId);
-      setDetails((prev) => ({ ...prev, [contestantId]: data.items }));
+      if (request === historyRequest.current) setDetails((prev) => ({ ...prev, [contestantId]: data.items }));
     } catch (err) {
-      setDetailError(toErrorMessage(err));
+      if (request === historyRequest.current) setDetailError(toErrorMessage(err));
     } finally {
-      setDetailLoadingId(null);
+      if (request === historyRequest.current) setDetailLoadingId(null);
     }
   };
 
-  const emptyHint =
-    mode === 'overall'
-      ? activeTypeLabel
-        ? `「${activeTypeLabel}」类型下暂无录分记录，请先录入成绩。`
-        : '暂无选手，请先在「选手管理」中添加选手。'
-      : '该比赛暂无参赛选手，请先在「比赛管理」中选择参赛选手。';
+  const isOverall = mode === 'overall';
+  const pickedContest = isOverall ? null : (activeContest?.id === selection ? activeContest : contests.find((item) => item.id === selection));
+  const scope = isOverall ? (activeTypeLabel ? '类型总榜' : '总榜') : '单场榜';
+  const title = isOverall ? (activeTypeLabel ? `${activeTypeLabel} · 积分榜` : '积分排行榜') : (pickedContest?.name ?? '单场积分榜');
+  const hasQuery = Boolean(keyword.trim());
+  const uncounted = entries.filter((entry) => !entry.counted).length;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="排行榜"
-        description="按分数从高到低排序，有分数且排名前十的选手上榜，未上榜选手同样列出。不计入积分的场次在该场榜单与明细中减淡显示。"
-      >
-        <Badge variant="secondary">
-          {mode === 'overall' ? (activeTypeLabel ? '类型总榜' : '总榜') : '单场榜'}
-        </Badge>
-      </PageHeader>
-
-      <Card className="gap-4 py-5">
-        <CardContent className="px-5">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-muted-foreground text-xs font-medium">类型</span>
-              <Select
-                value={typeFilter === 'all' ? 'all' : typeFilter === 'none' ? 'none' : String(typeFilter)}
-                onValueChange={(value) =>
-                  handleTypeChange(
-                    value === 'all' ? 'all' : value === 'none' ? 'none' : Number(value),
-                  )
-                }
-              >
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="选择类型" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部类型</SelectItem>
-                  {typeOptions.map((option) => (
-                    <SelectItem key={option.value} value={String(option.value)}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                  {hasUntypedContest ? <SelectItem value="none">未分类</SelectItem> : null}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-muted-foreground text-xs font-medium">比赛</span>
-              <Select
-                value={selection === 'overall' ? 'overall' : String(selection)}
-                disabled={typeFilter === 'all'}
-                onValueChange={(value) => {
-                  setSelection(value === 'overall' ? 'overall' : Number(value));
-                  setKeyword('');
-                }}
-              >
-                <SelectTrigger className="w-[240px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="overall">
-                    {typeFilter === 'all' ? '请先选择比赛类型' : `总排行榜（${activeTypeLabel}）`}
-                  </SelectItem>
-                  {filteredGroups.map(([groupName, items]) => (
-                    <SelectGroup key={groupName}>
-                      <SelectLabel>{groupName}</SelectLabel>
-                      {items.map((contest) => (
-                        <SelectItem key={contest.id} value={String(contest.id)}>
-                          {contest.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-muted-foreground text-xs font-medium">筛选</span>
-              <div className="relative">
-                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-                <Input
-                  type="search"
-                  placeholder="搜索选手姓名"
-                  className="w-[200px] pl-8"
-                  value={keyword}
-                  onChange={(event) => setKeyword(event.target.value)}
-                />
-              </div>
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="ml-auto"
-              onClick={() => void loadRanking(selection, typeFilter)}
-              disabled={loading}
-            >
-              {loading ? <Loader2 className="animate-spin" /> : null}
-              {loading ? '刷新中…' : '刷新数据'}
-            </Button>
+    <div className="standings-page">
+      <header className="standings-heading">
+        <div>
+          <h1>{title}</h1>
+          <div className="standings-meta">
+            <span className="board-scope">{scope}</span>
+            {!isOverall && pickedContest?.typeName && <span>{pickedContest.typeName}</span>}
+            {isOverall && <span><b>{typeFilteredContests.length}</b> 场比赛</span>}
+            {!loading && !error && <span><b>{entries.length}</b> 位选手</span>}
           </div>
-
-          {error ? (
-            <Alert variant="destructive" className="mt-4">
-              <AlertDescription className="flex items-center justify-between gap-3">
-                <span>{error}</span>
-                <Button variant="ghost" size="sm" onClick={() => setError(null)}>
-                  关闭
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          {activeContest ? (
-            <div className="bg-muted/40 mt-4 flex flex-col gap-1 rounded-lg border p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {activeContest.typeName ? (
-                  <Badge variant="secondary">{activeContest.typeName}</Badge>
-                ) : (
-                  <Badge variant="outline" className="text-muted-foreground">
-                    未分类
-                  </Badge>
-                )}
-                <span className="text-sm font-semibold">{activeContest.name}</span>
-              </div>
-              <span className="text-muted-foreground text-xs">
-                参赛 {activeContest.participantCount} 人
-              </span>
-            </div>
-          ) : activeTypeLabel ? (
-            <div className="bg-muted/40 mt-4 flex flex-col gap-1 rounded-lg border p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {typeFilter === 'none' ? (
-                  <Badge variant="outline" className="text-muted-foreground">
-                    未分类
-                  </Badge>
-                ) : (
-                  <Badge variant="secondary">{activeTypeLabel}</Badge>
-                )}
-                <span className="text-sm font-semibold">类型总榜</span>
-              </div>
-              <span className="text-muted-foreground text-xs">
-                共 {typeFilteredContests.length} 场比赛
-              </span>
-            </div>
-          ) : null}
-        </CardContent>
-
-        <div className="overflow-x-auto border-t">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[90px] pl-5">排名</TableHead>
-                <TableHead>选手</TableHead>
-                {mode === 'contest' ? (
-                  <TableHead className="text-right">过题</TableHead>
-                ) : null}
-                {mode === 'contest' ? (
-                  <TableHead className="text-right">罚时</TableHead>
-                ) : null}
-                <TableHead className="text-right">
-                  {mode === 'overall' ? '总分（含调整）' : '加了多少分'}
-                </TableHead>
-                <TableHead className="w-[56px] pr-5 text-right">明细</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={mode === 'contest' ? 6 : 4}
-                    className="text-muted-foreground h-32 text-center"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Loader2 className="size-4 animate-spin" />
-                      正在加载排名数据…
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ) : filteredEntries.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={mode === 'contest' ? 6 : 4}
-                    className="text-muted-foreground h-32 text-center"
-                  >
-                    {emptyHint}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredEntries.map((entry) => {
-                  const expanded = expandedId === entry.contestantId;
-                  const items = details[entry.contestantId];
-                  const rank = entry.rank;
-                  const ranked = rank !== null;
-                  return (
-                    <Fragment key={entry.contestantId}>
-                      <TableRow className={cn(!entry.counted && 'opacity-50')}>
-                        <TableCell className="pl-5">
-                          {!entry.counted ? (
-                            <Badge variant="outline" className="text-muted-foreground">
-                              不计分
-                            </Badge>
-                          ) : ranked ? (
-                            <Badge
-                              variant={rank <= 3 ? 'default' : 'secondary'}
-                              className="min-w-9 justify-center tabular-nums"
-                            >
-                              {rank}
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-muted-foreground">
-                              未上榜
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
-                            <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-                              {initials(entry.name)}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate font-medium">{entry.name}</span>
-                                {entry.status !== 'normal' ? (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
-                                    title={entry.statusReason ?? undefined}
-                                  >
-                                    {resultStatusText(entry.status, entry.statusReason)}
-                                  </Badge>
-                                ) : null}
-                              </div>
-                              {entry.name !== entry.originName ? (
-                                <div className="text-muted-foreground text-xs">
-                                  原名 {entry.originName}
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                        </TableCell>
-                        {mode === 'contest' ? (
-                          <TableCell className="text-muted-foreground text-right tabular-nums">
-                            {entry.acCount}
-                          </TableCell>
-                        ) : null}
-                        {mode === 'contest' ? (
-                          <TableCell className="text-muted-foreground text-right tabular-nums">
-                            {entry.penalty}
-                          </TableCell>
-                        ) : null}
-                        <TableCell className="text-right font-semibold tabular-nums">
-                          {entry.solved}
-                          {entry.adjustment !== 0 ? (
-                            <div className="text-muted-foreground text-[11px] font-normal">
-                              含调整 {entry.adjustment > 0 ? `+${entry.adjustment}` : entry.adjustment}
-                            </div>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="pr-5 text-right">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            aria-expanded={expanded}
-                            aria-label={`展开 ${entry.name} 的参赛明细`}
-                            onClick={() => void toggleExpand(entry.contestantId)}
-                          >
-                            <ChevronRight
-                              className={cn('transition-transform', expanded && 'rotate-90')}
-                            />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-
-                      {expanded ? (
-                        <TableRow className="bg-muted/30 hover:bg-muted/30">
-                          <TableCell
-                            colSpan={mode === 'contest' ? 6 : 4}
-                            className="px-5 py-4"
-                          >
-                            {detailError ? (
-                              <Alert variant="destructive">
-                                <AlertDescription className="flex items-center justify-between gap-3">
-                                  <span>{detailError}</span>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setDetailError(null)}
-                                  >
-                                    关闭
-                                  </Button>
-                                </AlertDescription>
-                              </Alert>
-                            ) : detailLoadingId === entry.contestantId ? (
-                              <span className="text-muted-foreground inline-flex items-center gap-2 text-sm">
-                                <Loader2 className="size-4 animate-spin" />
-                                正在加载参赛明细…
-                              </span>
-                            ) : items && items.length > 0 ? (
-                              <ul className="flex flex-col gap-2">
-                                {items.map((item) => (
-                                  <li
-                                    key={item.contestId}
-                                    className={cn(
-                                      'bg-background flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2',
-                                      !item.counted && 'opacity-50',
-                                    )}
-                                  >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                      {item.typeName ? (
-                                        <Badge variant="secondary" className="shrink-0">
-                                          {item.typeName}
-                                        </Badge>
-                                      ) : (
-                                        <Badge
-                                          variant="outline"
-                                          className="text-muted-foreground shrink-0"
-                                        >
-                                          未分类
-                                        </Badge>
-                                      )}
-                                      <span className="truncate text-sm font-medium">
-                                        {item.contestName}
-                                      </span>
-                                      {item.status !== 'normal' ? (
-                                        <Badge
-                                          variant="outline"
-                                          className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
-                                          title={item.statusReason ?? undefined}
-                                        >
-                                          {resultStatusText(item.status, item.statusReason)}
-                                        </Badge>
-                                      ) : null}
-                                      {!item.counted ? (
-                                        <Badge variant="outline" className="text-[10px]">
-                                          不计分
-                                        </Badge>
-                                      ) : null}
-                                    </span>
-                                    <span className="flex items-center gap-3">
-                                      {item.alias && item.alias !== item.contestantName ? (
-                                        <span className="text-muted-foreground text-xs">
-                                          本场名称 {item.alias}
-                                        </span>
-                                      ) : null}
-                                      <span className="text-sm font-semibold tabular-nums">
-                                        加 {item.solved} 分
-                                      </span>
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <span className="text-muted-foreground text-sm">
-                                该选手尚未参加任何比赛。
-                              </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ) : null}
-                    </Fragment>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
         </div>
-      </Card>
+        <div className="standings-actions">
+          {!isOverall && (
+            <Button asChild variant="outline" className="board-action">
+              <Link to={`/details?contest=${selection}`}>逐题榜 <ArrowUpRight size={14} aria-hidden="true" /></Link>
+            </Button>
+          )}
+          <Button type="button" variant="outline" className="board-action" onClick={() => void loadRanking(selection, typeFilter)} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />刷新
+          </Button>
+        </div>
+      </header>
 
-      <Card className="gap-4 py-5">
-        <CardContent className="flex flex-wrap items-end justify-between gap-3 px-5">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold">分数变动记录</h2>
-            <p className="text-muted-foreground text-xs">
-              比赛改分、积分调整与直接设置总分的操作都会留痕，可按选手、比赛或标签查询。
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-              <Input
-                type="search"
-                placeholder="搜索选手 / 比赛 / 标签"
-                className="h-8 w-[200px] pl-8"
-                value={logKeyword}
-                onChange={(event) => setLogKeyword(event.target.value)}
-              />
-            </div>
-            <Select
-              value={logKind}
-              onValueChange={(value) => setLogKind(value as LogKindFilter)}
-            >
-              <SelectTrigger className="h-8 w-[130px]">
-                <SelectValue />
-              </SelectTrigger>
+      <section className="board-panel standings-panel" aria-label={title}>
+        <div className="standings-filters">
+          <div className="board-filter">
+            <label htmlFor="standings-type">比赛类型</label>
+            <Select value={String(typeFilter)} onValueChange={(value) => handleTypeChange(value === 'all' || value === 'none' ? value : Number(value))}>
+              <SelectTrigger id="standings-type" className="board-field"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">全部类型</SelectItem>
-                <SelectItem value="contest">比赛改分</SelectItem>
-                <SelectItem value="adjustment">积分调整</SelectItem>
-                <SelectItem value="total">设置总分</SelectItem>
+                {typeOptions.map((option) => <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>)}
+                {hasUntypedContest && <SelectItem value="none">未分类</SelectItem>}
               </SelectContent>
             </Select>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8"
-              disabled={logLoading}
-              onClick={() => void loadLogs()}
-            >
-              {logLoading ? <Loader2 className="animate-spin" /> : null}
-              刷新
-            </Button>
           </div>
-        </CardContent>
-
-        <div className="overflow-x-auto border-t">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[150px] pl-5">时间</TableHead>
-                <TableHead className="w-[140px]">选手</TableHead>
-                <TableHead className="w-[100px]">类型</TableHead>
-                <TableHead className="w-[200px]">变动</TableHead>
-                <TableHead className="w-[110px]">标签</TableHead>
-                <TableHead className="pr-5">理由</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {logLoading && logs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground h-24 text-center">
-                    <span className="inline-flex items-center gap-2">
-                      <Loader2 className="size-4 animate-spin" />
-                      正在加载变动记录…
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ) : logs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground h-24 text-center">
-                    暂无分数变动记录。
-                  </TableCell>
-                </TableRow>
-              ) : (
-                logs.map((log) => {
-                  const target =
-                    log.kind === 'contest' ? (log.contestName ?? '该场比赛') : '总分';
-                  return (
-                    <TableRow key={log.id}>
-                      <TableCell className="text-muted-foreground pl-5 text-xs tabular-nums">
-                        {formatDateTime(log.createdAt)}
-                      </TableCell>
-                      <TableCell className="font-medium">{log.contestantName}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="text-[11px]">
-                          {LOG_KIND_LABELS[log.kind]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-muted-foreground">{target}</span>
-                          <span className="tabular-nums">
-                            {log.oldPoints} → {log.newPoints}
-                          </span>
-                          <span
-                            className={cn(
-                              'font-semibold tabular-nums',
-                              log.delta > 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400',
-                            )}
-                          >
-                            {log.delta > 0 ? `+${log.delta}` : log.delta}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {log.tag ? (
-                          <Badge variant="outline" className="text-[11px]">
-                            {log.tag}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground pr-5 text-xs">
-                        {log.reason ?? '—'}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+          <div className="board-filter">
+            <label htmlFor="standings-contest">榜单范围</label>
+            <Select value={String(selection)} disabled={typeFilter === 'all'} onValueChange={(value) => { setSelection(value === 'overall' ? 'overall' : Number(value)); setKeyword(''); }}>
+              <SelectTrigger id="standings-contest" className="board-field"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="overall">{typeFilter === 'all' ? '总榜 · 先选类型' : '该类型总榜'}</SelectItem>
+                {filteredGroups.map(([group, items]) => (
+                  <SelectGroup key={group}><SelectLabel>{group}</SelectLabel>
+                    {items.map((contest) => <SelectItem key={contest.id} value={String(contest.id)}>{contest.name}</SelectItem>)}
+                  </SelectGroup>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="board-filter standings-search">
+            <label htmlFor="standings-name">选手检索</label>
+            <div className="board-search"><Search size={15} aria-hidden="true" />
+              <Input id="standings-name" type="search" placeholder="搜索选手姓名" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+            </div>
+          </div>
         </div>
-      </Card>
+        {error && <Alert variant="destructive" className="standings-error"><AlertDescription>{error}</AlertDescription></Alert>}
+
+        <table className="standings-table" aria-busy={loading}>
+          <caption className="sr-only">{title}，{isOverall ? '按积分从高到低排序' : '按比赛原始成绩排列，不计分选手保留原位'}</caption>
+          <colgroup><col className="col-place" /><col /><col className="col-stat" /><col className="col-stat" /><col className="col-points" /><col className="col-expand" /></colgroup>
+          <thead><tr>
+            <th scope="col" className="place">排名<small lang="en">Rank</small></th>
+            <th scope="col">选手<small lang="en">Contestant</small></th>
+            <th scope="col" className="stat number">过题<small lang="en">Solved</small></th>
+            <th scope="col" className="stat number">罚时<small lang="en">Penalty</small></th>
+            <th scope="col" className="number points-head" aria-sort={isOverall ? 'descending' : undefined}>{isOverall ? '总积分' : '本场加分'}<small lang="en">Points</small></th>
+            <th scope="col" className="expand-cell"><span className="sr-only">参赛明细</span></th>
+          </tr></thead>
+          <tbody>
+            {loading || filteredEntries.length === 0 ? (
+              <tr><td colSpan={6} className="board-empty" role="status">
+                {loading ? <span><Loader2 className="animate-spin" size={17} />正在加载排名数据…</span> : error ? '暂时无法显示排名。' : hasQuery ? (
+                  <span>没有找到匹配的选手。<button type="button" className="board-text-link" onClick={() => setKeyword('')}>清除搜索</button></span>
+                ) : isOverall ? '当前榜单暂无选手。' : '该比赛暂无参赛选手。'}
+              </td></tr>
+            ) : filteredEntries.map((entry) => {
+              const contestStatus = isOverall ? undefined : entry.status;
+              const expanded = expandedId === entry.contestantId;
+              const items = details[entry.contestantId];
+              const panelId = `contestant-history-${entry.contestantId}`;
+              return (
+                <Fragment key={entry.contestantId}>
+                  <tr className="standing-row" data-counted={entry.counted} data-expanded={expanded}>
+                    <td className="place"><BoardRank place={entry.place} contestStatus={contestStatus} /></td>
+                    <td className="standing-person">
+                      <div className="standing-identity"><strong>{entry.name}</strong></div>
+                      <div className="entry-meta">
+                        <BoardStatus status={entry.status} reason={entry.statusReason} />
+                        {!entry.counted && <span>不计分</span>}
+                        {entry.name !== entry.originName && <span>原名 {entry.originName}</span>}
+                        <span className="standing-mobile-stats">{entry.acCount} 题 · 罚时 {entry.penalty}</span>
+                      </div>
+                    </td>
+                    <td className="stat number standing-solved">{entry.acCount}</td>
+                    <td className="stat number standing-penalty">{entry.penalty}</td>
+                    <td className="number standing-points"><b><BoardPoints points={entry.solved} contestStatus={contestStatus} /></b>
+                      {isOverall && entry.adjustment !== 0 && <small>含调整 {entry.adjustment > 0 ? '+' : ''}{entry.adjustment}</small>}
+                    </td>
+                    <td className="expand-cell"><Button type="button" size="icon" variant="ghost" className="board-icon-button" aria-expanded={expanded} aria-controls={expanded ? panelId : undefined}
+                      aria-label={`${expanded ? '收起' : '展开'} ${entry.name} 的参赛明细`} onClick={() => void toggleExpand(entry.contestantId)}><ChevronRight size={16} /></Button></td>
+                  </tr>
+                  {expanded && <tr className="entry-detail-row" id={panelId}><td colSpan={6}>
+                    <div className="entry-detail"><h2>参赛明细</h2>
+                      {detailError ? <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert>
+                        : detailLoadingId === entry.contestantId ? <p role="status">正在加载参赛明细…</p>
+                        : <ContestHistory items={items ?? []} />}
+                    </div>
+                  </td></tr>}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="standings-foot">
+          <span><Info size={14} aria-hidden="true" />{isOverall ? '按总积分排名，含手动调整，同分并列。' : '按原始赛果排列，积分相同者并列；虚线数字为不计分选手的原位置。'}</span>
+          {entries.length > 0 && !loading && !error && <BoardMedalLegend />}
+          {!isOverall && !loading && !error && entries.some((entry) => entry.status === 'cheating') && <BoardCheatingLegend />}
+          {!loading && !error && (hasQuery ? <span role="status">显示 {filteredEntries.length} / {entries.length} 位选手</span> : uncounted > 0 ? <span>{uncounted} 位选手不计分</span> : null)}
+        </div>
+      </section>
+
+      <ScoreChangeHistory logs={logs} loading={logLoading} query={logKeyword} kind={logKind} onQuery={setLogKeyword} onKind={setLogKind} onRefresh={() => void loadLogs()} />
     </div>
   );
 }

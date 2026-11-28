@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Pencil, RefreshCw, Settings2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Grid2X2, Loader2, Pencil, RefreshCw, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -34,11 +33,11 @@ import {
 
 import { contestApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestDetail, ContestDetailCell, ContestDetailRow } from '../types';
-import { resultStatusText } from '../utils/format';
-import { cn, formatScore, rankTypeLabel } from '@/lib/utils';
+import { BoardCheatingLegend, BoardMedalLegend, BoardPoints, BoardRank, BoardStatus } from '@/components/BoardResult';
+import { placeContestStandings } from '../utils/board-places';
+import { formatScore, rankTypeLabel } from '@/lib/utils';
 
 const PLATFORM_LABEL: Record<Contest['platform'], string> = {
   manual: '手动录入',
@@ -47,30 +46,31 @@ const PLATFORM_LABEL: Record<Contest['platform'], string> = {
   nowcoder: '牛客',
 };
 
-function formatMinutes(seconds: number | null): string {
+function formatClock(seconds: number | null): string {
   if (seconds === null) return '';
-  return String(Math.floor(seconds / 60));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return [hours, minutes, rest].map((value) => String(value).padStart(2, '0')).join(':');
 }
 
 function ProblemCell({ cell }: { cell: ContestDetailCell }) {
-  if (cell.solved) {
-    return (
-      <div className="rounded bg-emerald-500/15 px-1.5 py-1 text-center text-xs font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
-        {formatMinutes(cell.timeSeconds)}
-        {cell.attempts > 0 ? (
-          <span className="ml-0.5 text-[10px] opacity-70">+{cell.attempts}</span>
-        ) : null}
-      </div>
-    );
-  }
-  if (cell.attempts > 0) {
-    return (
-      <div className="rounded bg-rose-500/10 px-1.5 py-1 text-center text-xs text-rose-600 tabular-nums dark:text-rose-300">
-        −{cell.attempts}
-      </div>
-    );
-  }
-  return <div className="text-muted-foreground/30 text-center text-xs">·</div>;
+  const { solved, attempts: failures, timeSeconds } = cell;
+  const result = solved ? 'ac' : failures > 0 ? 'wa' : 'none';
+  const description = solved
+    ? `${failures === 0 ? '一次通过' : `已通过，之前失败 ${failures} 次`}${timeSeconds === null ? '，无用时记录' : `，用时 ${formatClock(timeSeconds)}`}`
+    : failures > 0 ? `${failures} 次提交未通过` : '未提交';
+
+  return (
+    <div className="sb-result" data-result={result} title={description}>
+      <span className="sr-only">{description}</span>
+      <span aria-hidden="true" className="sb-result-body">
+        {failures > 0 && <span className="sb-result-count">{solved ? '+' : '−'}{failures}</span>}
+        {solved && <span className="sb-result-time">{timeSeconds === null ? 'AC' : `${Math.floor(timeSeconds / 60)}′`}</span>}
+        {result === 'none' && '·'}
+      </span>
+    </div>
+  );
 }
 
 interface RowEditorState {
@@ -85,9 +85,14 @@ interface DetailsPageProps {
 
 export function DetailsPage({ editable = false }: DetailsPageProps) {
   const [contests, setContests] = useState<Contest[]>([]);
-  const [contestId, setContestId] = useState<number | null>(null);
+  const [query, setQuery] = useSearchParams();
+  const requestedId = Number(query.get('contest'));
+  const contest = contests.find((item) => item.id === requestedId) ?? contests[0];
+  const contestId = contest?.id ?? null;
+  const detailRequest = useRef(0);
   const [detail, setDetail] = useState<ContestDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -95,13 +100,20 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
   const [editor, setEditor] = useState<RowEditorState | null>(null);
   const [enriching, setEnriching] = useState(false);
 
-  const loadContests = useCallback(async () => {
+  const loadContests = useCallback(async (silent = false) => {
     try {
       const result = await contestApi.listAll();
       setContests(result.items);
-      setContestId((current) => current ?? result.items[0]?.id ?? null);
+      if (result.items.length === 0) {
+        setDetail(null);
+        setError(null);
+        setLoading(false);
+      }
     } catch (error) {
-      toast.error(toErrorMessage(error));
+      if (!silent) {
+        setError(toErrorMessage(error));
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -111,13 +123,20 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
 
   const loadDetail = useCallback(
     async (id: number, silent = false) => {
-      if (!silent) setLoading(true);
+      const request = ++detailRequest.current;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        setDetail(await contestApi.detail(id));
+        const result = await contestApi.detail(id);
+        if (request !== detailRequest.current) return;
+        setDetail(result);
+        setError(null);
       } catch (error) {
-        if (!silent) toast.error(toErrorMessage(error));
+        if (request === detailRequest.current && !silent) setError(toErrorMessage(error));
       } finally {
-        setLoading(false);
+        if (request === detailRequest.current) setLoading(false);
       }
     },
     [],
@@ -126,18 +145,39 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
   useEffect(() => {
     if (contestId === null) return;
     void loadDetail(contestId);
+    return () => { detailRequest.current += 1; };
   }, [contestId, loadDetail]);
 
   useLiveData(() => {
-    void loadContests();
+    void loadContests(true);
     if (contestId !== null) void loadDetail(contestId, true);
   });
 
-  const problems = detail?.problems ?? [];
-  const rows = detail?.rows ?? [];
+  const currentDetail = detail?.contest.id === contestId ? detail : null;
+  const problems = currentDetail?.problems ?? [];
+  const rows = useMemo(() => currentDetail ? placeContestStandings(currentDetail) : [], [currentDetail]);
+  const rankType = contest ? rankTypeLabel(contest.rankType, contest.scoreBased) : null;
   const hasProblemDetails = rows.some((row) =>
     row.cells.some((cell) => cell.solved || cell.attempts > 0),
   );
+  const uncountedCount = rows.filter((row) => !row.counted).length;
+
+  // 题头统计：通过人数 / 提交人数（含未计分选手，与常规记分板一致）
+  const problemStats = new Map(
+    problems.map((problem) => [problem.label, { accepted: 0, submitted: 0 }]),
+  );
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      const stat = problemStats.get(cell.label);
+      if (!stat) continue;
+      if (cell.solved) {
+        stat.accepted += 1;
+        stat.submitted += 1;
+      } else if (cell.attempts > 0) {
+        stat.submitted += 1;
+      }
+    }
+  }
 
   const enrichDetails = async () => {
     if (contestId === null) return;
@@ -219,341 +259,315 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
     }
   };
 
+  const pendingProblems = contest?.platform === 'atcoder' && rows.length > 0 && !hasProblemDetails;
+
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="比赛明细"
-        description="按比赛查看每位参赛选手的逐题通过情况：绿色表示通过（数字为用时分钟，+n 为失败次数），红色表示未通过（数字为失败次数）。"
-      >
-        <div className="flex items-center gap-2">
-          {editable && detail ? (
+    <div className="scoreboard">
+      <header className="sb-head">
+        <div className="sb-heading">
+          <h1 className="sb-title">{contest?.name ?? '比赛明细'}</h1>
+          {contest ? (
+            <div className="sb-meta">
+              <span className="sb-type">{contest.typeName ?? '未分类'}</span>
+              <span>{PLATFORM_LABEL[contest.platform]}{contest.externalId ? ` #${contest.externalId}` : ''}</span>
+              {rankType ? <span>{rankType}</span> : null}
+              {contest.scoreMultiplier !== 1 ? <span>加分倍率 ×{contest.scoreMultiplier}</span> : null}
+            </div>
+          ) : null}
+        </div>
+        <div className="sb-actions">
+          {editable && currentDetail ? (
             <>
-              <Button type="button" variant="outline" onClick={openLabels}>
-                <Settings2 />
-                设置题目
+              <Button type="button" variant="outline" size="sm" onClick={openLabels}>
+                <Settings2 />设置题目
               </Button>
-              {detail.contest.platform === 'atcoder' ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={enriching}
-                  onClick={() => void enrichDetails()}
-                >
-                  {enriching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                  补全逐题数据
+              {contest?.platform === 'atcoder' ? (
+                <Button type="button" variant="outline" size="sm" disabled={enriching} onClick={() => void enrichDetails()}>
+                  {enriching ? <Loader2 className="animate-spin" /> : <RefreshCw />}补全逐题数据
                 </Button>
               ) : null}
             </>
           ) : null}
           <Select
             value={contestId === null ? '' : String(contestId)}
-            onValueChange={(value) => setContestId(Number(value))}
+            disabled={contests.length === 0}
+            onValueChange={(value) => setQuery((previous) => {
+              const next = new URLSearchParams(previous);
+              next.set('contest', value);
+              return next;
+            })}
           >
-            <SelectTrigger className="w-[320px]">
-              <SelectValue placeholder="选择比赛" />
+            <SelectTrigger aria-label="选择比赛" title={contest?.name} className="sb-select">
+              <SelectValue placeholder="选择比赛">{contest?.name}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {contests.map((contest) => (
-                <SelectItem key={contest.id} value={String(contest.id)}>
-                  {contest.name}
-                  {contest.typeName ? ` · ${contest.typeName}` : ''}
+              {contests.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)} textValue={item.name}>
+                  <span className="grid min-w-0 gap-0.5 text-left text-pretty">
+                    <span>{item.name}</span>
+                    {item.typeName && <span className="text-muted-foreground text-[length:var(--board-type-caption)]">{item.typeName}</span>}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
-      </PageHeader>
+      </header>
 
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-2">
-          {detail ? (
-            <>
-              {detail.contest.typeName ? (
-                <Badge variant="secondary">{detail.contest.typeName}</Badge>
-              ) : (
-                <Badge variant="outline" className="text-muted-foreground">
-                  未分类
-                </Badge>
-              )}
-              {detail.contest.platform !== 'manual' ? (
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  {PLATFORM_LABEL[detail.contest.platform]} #{detail.contest.externalId}
-                </Badge>
-              ) : null}
-              {rankTypeLabel(detail.contest.rankType, detail.contest.scoreBased) ? (
-                <Badge variant="outline" className="text-[11px]">
-                  {rankTypeLabel(detail.contest.rankType, detail.contest.scoreBased)}
-                </Badge>
-              ) : null}
-              {detail.contest.scoreMultiplier !== 1 ? (
-                <Badge variant="outline" className="text-[11px]">
-                  加分倍率 ×{detail.contest.scoreMultiplier}
-                </Badge>
-              ) : null}
-              <span className="text-muted-foreground text-xs">
-                共 {rows.length} 位参赛选手 · {problems.length} 道题目
-              </span>
-              {detail.contest.platform === 'atcoder' && rows.length > 0 && !hasProblemDetails ? (
-                <span className="text-muted-foreground text-xs">
-                  · 逐题数据待补全{editable ? '，可点右上角「补全逐题数据」' : ''}
-                </span>
-              ) : null}
-            </>
+      <section className="sb-panel" aria-labelledby="sb-table-title" aria-busy={loading}>
+        <div className="sb-toolbar">
+          <div className="sb-toolbar-title">
+            <Grid2X2 aria-hidden="true" />
+            <h2 id="sb-table-title">比赛记分板</h2>
+            {currentDetail ? <span className="sb-tally">{rows.length} 人 <i>·</i> {problems.length} 题</span> : null}
+          </div>
+          {rows.length > 0 && problems.length > 0 && !pendingProblems ? (
+            <div className="sb-legend" aria-label="题目状态图例">
+              <span><i data-result="ac" aria-hidden="true">✓</i>通过</span>
+              <span><i data-result="wa" aria-hidden="true">−</i>未通过</span>
+              <span><i data-result="none" aria-hidden="true">·</i>未提交</span>
+            </div>
           ) : null}
-        </CardContent>
-
-        <CardContent>
-          {loading ? (
-            <div className="text-muted-foreground flex h-40 items-center justify-center gap-2 text-sm">
-              <Loader2 className="size-4 animate-spin" />
-              正在加载比赛明细…
-            </div>
-          ) : !detail ? (
-            <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
-              请选择一场比赛
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
-              该比赛还没有参赛选手
-            </div>
-          ) : problems.length === 0 ? (
-            <div className="text-muted-foreground flex h-40 flex-col items-center justify-center gap-2 text-sm">
-              <span>该比赛还没有题目明细</span>
-              {editable ? (
-                <Button type="button" variant="outline" size="sm" onClick={openLabels}>
-                  <Settings2 />
-                  设置题目
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="bg-background sticky left-0 z-10 min-w-[140px]">
-                      选手
-                    </TableHead>
-                    {problems.map((problem) => (
-                      <TableHead
-                        key={problem.label}
-                        className="min-w-[64px] text-center"
-                        title={problem.name ?? undefined}
-                      >
-                        <span className="font-mono">{problem.label}</span>
-                      </TableHead>
-                    ))}
-                    <TableHead className="text-right">
-                      {detail.contest.scoreBased ? '总分' : '过题'}
-                    </TableHead>
-                    <TableHead className="text-right">罚时</TableHead>
-                    <TableHead className="text-right">加分</TableHead>
-                    {editable ? <TableHead className="w-[60px]" /> : null}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+        </div>
+        {error ? (
+          <div className="sb-empty" role="alert">
+            <strong>比赛明细加载失败</strong>
+            <span>{error}</span>
+            <Button variant="outline" size="sm" onClick={() => void (contestId ? loadDetail(contestId) : loadContests())}>重试</Button>
+          </div>
+        ) : loading || (contest && !currentDetail) ? (
+          <div className="sb-empty" role="status">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />正在加载比赛明细…
+          </div>
+        ) : !currentDetail || rows.length === 0 ? (
+          <div className="sb-empty">
+            <Grid2X2 aria-hidden="true" />
+            <strong>{currentDetail ? '该比赛还没有参赛选手' : '暂无比赛'}</strong>
+          </div>
+        ) : (
+          <>
+            <div className="sb-scroll" tabIndex={0} role="region" aria-label="比赛记分板，可横向滚动">
+              <table className="sb-table" style={{ '--sb-problems': problems.length, '--sb-edit-width': editable ? '44px' : '0px' } as CSSProperties}>
+                <caption className="sr-only">{currentDetail.contest.name}选手比赛明细，按原始赛果排列，虚线数字表示不计分选手的原位置。</caption>
+                <colgroup>
+                  <col className="sb-rank-col" /><col /><col className="sb-solved-col" /><col className="sb-penalty-col" />
+                  {problems.map((problem) => <col key={problem.label} className="sb-problem-col" />)}
+                  <col className="sb-points-col" />
+                  {editable ? <col className="sb-edit-col" /> : null}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col" className="sb-rank">排名<small lang="en">Rank</small></th>
+                    <th scope="col" className="sb-identity">选手<small lang="en">Contestant</small></th>
+                    <th scope="col" className="sb-metric">{currentDetail.contest.scoreBased ? '总分' : '题数'}<small lang="en">{currentDetail.contest.scoreBased ? 'Score' : 'Solved'}</small></th>
+                    <th scope="col" className="sb-metric">罚时<small lang="en">Penalty</small></th>
+                    {problems.map((problem) => {
+                      const { accepted = 0, submitted = 0 } = problemStats.get(problem.label) ?? {};
+                      const statsLabel = pendingProblems ? '逐题数据待补全' : `${accepted} 人通过 / ${submitted} 人提交`;
+                      return (
+                        <th scope="col" key={problem.label} className="sb-problem-head" title={[problem.name, statsLabel].filter(Boolean).join(' · ')}>
+                          <span className="sb-problem-label">{problem.label}</span>
+                          <small aria-label={statsLabel}>{pendingProblems ? '—' : `${accepted}/${submitted}`}</small>
+                        </th>
+                      );
+                    })}
+                    <th scope="col" className="sb-metric sb-points">加分<small lang="en">Points</small></th>
+                    {editable ? <th scope="col"><span className="sr-only">编辑</span></th> : null}
+                  </tr>
+                </thead>
+                <tbody>
                   {rows.map((row) => (
-                    <TableRow
-                      key={row.resultId}
-                      className={cn(!row.counted && 'opacity-50')}
-                      title={row.statusReason ?? undefined}
-                    >
-                      <TableCell className="bg-background sticky left-0 z-10">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{row.name}</span>
-                          {row.externalRank !== null ? (
-                            <span className="text-muted-foreground text-[11px]">
-                              #{row.externalRank}
-                            </span>
-                          ) : null}
-                          {row.status !== 'normal' ? (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/60 text-[10px] text-amber-700 dark:text-amber-400"
-                            >
-                              {resultStatusText(row.status, row.statusReason)}
-                            </Badge>
-                          ) : null}
-                          {!row.counted ? (
-                            <Badge variant="outline" className="text-[10px]">
-                              不计分
-                            </Badge>
-                          ) : null}
+                    <tr key={row.resultId} data-counted={row.counted}>
+                      <td className="sb-rank">
+                        <BoardRank place={row.place} contestStatus={row.status} />
+                      </td>
+                      <th scope="row" className="sb-identity">
+                        <div className="sb-name" title={row.name}>{row.name}</div>
+                        <div className="sb-compact-stats">
+                          <span>{currentDetail.contest.scoreBased ? '总分' : '题数'} <b>{currentDetail.contest.scoreBased ? formatScore(row.totalScore) : row.acCount}</b></span>
+                          <span>罚时 <b>{row.penalty}</b></span>
                         </div>
-                      </TableCell>
+                        {(!row.counted || row.status !== 'normal') && (
+                          <div className="sb-identity-meta">
+                            {!row.counted && <span>不计分</span>}
+                            <BoardStatus status={row.status} reason={row.statusReason} />
+                          </div>
+                        )}
+                      </th>
+                      <td className="sb-metric sb-solved">{currentDetail.contest.scoreBased ? formatScore(row.totalScore) : row.acCount}</td>
+                      <td className="sb-metric sb-penalty">{row.penalty}</td>
                       {row.cells.map((cell) => (
-                        <TableCell key={cell.label} className="p-1">
-                          <ProblemCell cell={cell} />
-                        </TableCell>
+                        <td key={cell.label} className="sb-problem">
+                          {pendingProblems ? <span className="sb-pending" title="逐题数据待补全">—</span> : <ProblemCell cell={cell} />}
+                        </td>
                       ))}
-                      <TableCell className="text-right font-medium tabular-nums">
-                        {detail.contest.scoreBased ? formatScore(row.totalScore) : row.acCount}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-right tabular-nums">
-                        {row.penalty}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">
-                        {row.solved}
-                      </TableCell>
+                      <td className="sb-metric sb-points"><BoardPoints points={row.solved} contestStatus={row.status} /></td>
                       {editable ? (
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="编辑题目明细"
-                            onClick={() => openEditor(row)}
-                          >
-                            <Pencil className="size-3.5" />
+                        <td className="sb-edit">
+                          <Button type="button" variant="ghost" size="icon" aria-label={`编辑${row.name}的题目明细`} onClick={() => openEditor(row)} disabled={problems.length === 0}>
+                            <Pencil aria-hidden="true" />
                           </Button>
-                        </TableCell>
+                        </td>
                       ) : null}
-                    </TableRow>
+                    </tr>
                   ))}
-                </TableBody>
-              </Table>
+                </tbody>
+              </table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div className="sb-notes">
+              {pendingProblems ? <span>逐题数据待补全。</span> : problems.length === 0 ? <span>尚未设置题目，当前仅显示选手汇总。</span> : <span>题头为通过人数 / 提交人数；<b>′</b> 表示通过用时（分钟），<b>+n</b> 表示通过前失败了 n 次。一次通过只显示用时，无用时记录时显示 AC。</span>}
+              <BoardMedalLegend />
+              {uncountedCount > 0 && <span>{uncountedCount} 位选手不计分{rows.some((row) => !row.counted && row.status !== 'cheating') ? '，虚线数字为原位置' : ''}</span>}
+              {rows.some((row) => row.status === 'cheating') && <BoardCheatingLegend />}
+            </div>
+          </>
+        )}
+      </section>
 
       {editable ? (
         <>
           <Dialog open={labelsOpen} onOpenChange={setLabelsOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>设置题目</DialogTitle>
-            <DialogDescription>
-              按顺序填写题目标识，用逗号分隔，例如 A,B,C,D,E,F。已存在的逐题数据会保留同一标识的记录。
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="problem-labels">题目标识</Label>
-            <Input
-              id="problem-labels"
-              value={labelsInput}
-              onChange={(event) => setLabelsInput(event.target.value)}
-              placeholder="A,B,C,D,E,F"
-              className="font-mono"
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setLabelsOpen(false)}>
-              取消
-            </Button>
-            <Button type="button" onClick={() => void saveLabels()} disabled={saving}>
-              {saving ? '保存中…' : '保存'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>设置题目</DialogTitle>
+                <DialogDescription>
+                  按顺序填写题目标识，用逗号分隔，例如 A,B,C,D,E,F。已存在的逐题数据会保留同一标识的记录。
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-2">
+                <Label htmlFor="problem-labels">题目标识</Label>
+                <Input
+                  id="problem-labels"
+                  value={labelsInput}
+                  onChange={(event) => setLabelsInput(event.target.value)}
+                  placeholder="A,B,C,D,E,F"
+                  className="font-mono"
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setLabelsOpen(false)}>
+                  取消
+                </Button>
+                <Button type="button" onClick={() => void saveLabels()} disabled={saving}>
+                  {saving ? '保存中…' : '保存'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
-      <Dialog
-        open={Boolean(editor)}
-        onOpenChange={(open) => {
-          if (!open && !saving) setEditor(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{editor ? `编辑「${editor.row.name}」的题目明细` : '编辑题目明细'}</DialogTitle>
-            <DialogDescription>
-              用时按「比赛开始后的分钟数」填写；未通过的题目只填失败次数即可。
-            </DialogDescription>
-          </DialogHeader>
+          <Dialog
+            open={Boolean(editor)}
+            onOpenChange={(open) => {
+              if (!open && !saving) setEditor(null);
+            }}
+          >
+            <DialogContent className="sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>
+                  {editor ? `编辑「${editor.row.name}」的题目明细` : '编辑题目明细'}
+                </DialogTitle>
+                <DialogDescription>
+                  用时按「比赛开始后的分钟数」填写；未通过的题目只填失败次数即可。
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="max-h-[50vh] overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[80px]">题目</TableHead>
-                  <TableHead className="w-[90px] text-center">通过</TableHead>
-                  <TableHead className="w-[140px]">用时（分钟）</TableHead>
-                  <TableHead className="w-[120px]">失败次数</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(editor?.items ?? []).map((item) => (
-                  <TableRow key={item.label}>
-                    <TableCell className="font-mono">{item.label}</TableCell>
-                    <TableCell className="text-center">
-                      <Checkbox
-                        checked={item.solved}
-                        onCheckedChange={(checked) =>
-                          setEditor((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  items: current.items.map((entry) =>
-                                    entry.label === item.label
-                                      ? { ...entry, solved: checked === true }
-                                      : entry,
-                                  ),
-                                }
-                              : current,
-                          )
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        value={item.minutes}
-                        inputMode="numeric"
-                        placeholder="例如 23"
-                        disabled={!item.solved}
-                        onChange={(event) =>
-                          setEditor((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  items: current.items.map((entry) =>
-                                    entry.label === item.label
-                                      ? { ...entry, minutes: event.target.value }
-                                      : entry,
-                                  ),
-                                }
-                              : current,
-                          )
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        value={item.attempts}
-                        inputMode="numeric"
-                        placeholder="0"
-                        onChange={(event) =>
-                          setEditor((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  items: current.items.map((entry) =>
-                                    entry.label === item.label
-                                      ? { ...entry, attempts: event.target.value }
-                                      : entry,
-                                  ),
-                                }
-                              : current,
-                          )
-                        }
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              <div className="max-h-[50vh] overflow-y-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[80px]">题目</TableHead>
+                      <TableHead className="w-[90px] text-center">通过</TableHead>
+                      <TableHead className="w-[140px]">用时（分钟）</TableHead>
+                      <TableHead className="w-[120px]">失败次数</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(editor?.items ?? []).map((item) => (
+                      <TableRow key={item.label}>
+                        <TableCell className="font-mono">{item.label}</TableCell>
+                        <TableCell className="text-center">
+                          <Checkbox
+                            checked={item.solved}
+                            onCheckedChange={(checked) =>
+                              setEditor((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      items: current.items.map((entry) =>
+                                        entry.label === item.label
+                                          ? { ...entry, solved: checked === true }
+                                          : entry,
+                                      ),
+                                    }
+                                  : current,
+                              )
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            value={item.minutes}
+                            inputMode="numeric"
+                            placeholder="例如 23"
+                            disabled={!item.solved}
+                            onChange={(event) =>
+                              setEditor((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      items: current.items.map((entry) =>
+                                        entry.label === item.label
+                                          ? { ...entry, minutes: event.target.value }
+                                          : entry,
+                                      ),
+                                    }
+                                  : current,
+                              )
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            value={item.attempts}
+                            inputMode="numeric"
+                            placeholder="0"
+                            onChange={(event) =>
+                              setEditor((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      items: current.items.map((entry) =>
+                                        entry.label === item.label
+                                          ? { ...entry, attempts: event.target.value }
+                                          : entry,
+                                      ),
+                                    }
+                                  : current,
+                              )
+                            }
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
-              取消
-            </Button>
-            <Button type="button" onClick={() => void saveEditor()} disabled={saving}>
-              {saving ? '保存中…' : '保存'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditor(null)}
+                  disabled={saving}
+                >
+                  取消
+                </Button>
+                <Button type="button" onClick={() => void saveEditor()} disabled={saving}>
+                  {saving ? '保存中…' : '保存'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </>
       ) : null}
     </div>

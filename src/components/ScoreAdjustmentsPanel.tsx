@@ -276,8 +276,8 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
                 total === 0
                   ? 'text-sm font-semibold tabular-nums'
                   : total > 0
-                    ? 'text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'
-                    : 'text-sm font-semibold text-rose-600 tabular-nums dark:text-rose-400'
+                    ? 'text-sm font-semibold tabular-nums text-[color:var(--board-good)]'
+                    : 'text-sm font-semibold tabular-nums text-destructive'
               }
             >
               {total > 0 ? `+${total}` : total}
@@ -491,8 +491,8 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
                     <span
                       className={
                         item.points > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                          ? 'text-[color:var(--board-good)]'
+                          : 'text-destructive'
                       }
                     >
                       {item.points > 0 ? `+${item.points}` : item.points}

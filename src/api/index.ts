@@ -112,8 +112,22 @@ export const integrationApi = {
 export const rankingApi = {
   overall: (params?: { typeId?: number | 'none' }) =>
     http.get<{ items: RankingEntry[] }>(`/rankings/overall${buildQuery(params ?? {})}`),
-  byContest: (contestId: number) =>
-    http.get<{ contest: Contest; items: RankingEntry[] }>(`/rankings/contests/${contestId}`),
+  byContest: async (contestId: number) => {
+    const board = await http.get<{ contest: Contest; items: RankingEntry[] }>(`/rankings/contests/${contestId}`);
+    // 独立部署的旧 API 把不计分选手放在末尾，也不返回 externalRank。只有这种榜单需要借用逐题榜的原序。
+    if (!board.items.some((entry) => !entry.counted && entry.externalRank === undefined)) return board;
+    const { rows } = await contestApi.detail(contestId);
+    const remaining = new Map(board.items.map((entry) => [entry.contestantId, entry]));
+    const ordered: RankingEntry[] = [];
+    for (const { contestantId, externalRank } of rows) {
+      const entry = remaining.get(contestantId);
+      if (entry) {
+        ordered.push({ ...entry, externalRank });
+        remaining.delete(contestantId);
+      }
+    }
+    return { ...board, items: [...ordered, ...remaining.values()] };
+  },
   contestantContests: (contestantId: number) =>
     http.get<{ contestantName: string; items: ContestantContestEntry[] }>(
       `/rankings/contestants/${contestantId}`,

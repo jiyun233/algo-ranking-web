@@ -1,0 +1,163 @@
+/* Geist and Geist Mono (Latin), distributed under public/licenses/Geist-OFL.txt. */
+@font-face {
+  font-family: 'Board Geist';
+  src: url('../assets/fonts/Geist-Latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Board Geist Mono';
+  src: url('../assets/fonts/GeistMono-Latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --board-font: 'Board Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --board-mono: 'Board Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, var(--board-font);
+  --board-type-title: clamp(1.625rem, 1.4rem + 1vw, 2.25rem);
+  --board-type-section: clamp(1.125rem, 1.06rem + .3vw, 1.3125rem);
+  --board-type-score: clamp(1.1875rem, 1.085rem + .48vw, 1.4375rem);
+  --board-type-number: clamp(1.0625rem, .98rem + .4vw, 1.25rem);
+  --board-type-name: clamp(1rem, .94rem + .28vw, 1.125rem);
+  --board-type-body: clamp(.9375rem, .89rem + .25vw, 1.0625rem);
+  --board-type-label: clamp(.8125rem, .79rem + .12vw, .875rem);
+  --board-type-caption: clamp(.75rem, .72rem + .14vw, .8125rem);
+  --board-paper: #f3f4f7;
+  --board-surface: #fff;
+  --board-tint: #f8f9fb;
+  --board-sunken: #eceef2;
+  --board-ink: #0f1520;
+  --board-text: #444c5c;
+  --board-muted: #626c7d;
+  --board-line: #e3e6ec;
+  --board-line-strong: #cfd4de;
+  --board-accent: #2a4fd6;
+  --board-accent-wash: #e9eefc;
+  --board-good: #0d7149;
+  --board-good-wash: #e4f4ec;
+  --board-bad: #a73743;
+  --board-bad-wash: #f9e9ec;
+  --board-off-line: #a4acb8;
+  --board-gold: #f8c62c;
+  --board-silver: #546d8c;
+  --board-bronze: #a94c29;
+}
+:root.dark {
+  --board-paper: #0b0d11;
+  --board-surface: #12151b;
+  --board-tint: #181c24;
+  --board-sunken: #212630;
+  --board-ink: #e9ebf0;
+  --board-text: #b4bac6;
+  --board-muted: #939cac;
+  --board-line: #272d38;
+  --board-line-strong: #39414f;
+  --board-accent: #9bafff;
+  --board-accent-wash: #202947;
+  --board-good: #76d4a5;
+  --board-good-wash: #17382b;
+  --board-bad: #f09aa0;
+  --board-bad-wash: #3c232a;
+  --board-off-line: #606a7b;
+  --board-gold: #e7bb53;
+  --board-silver: #566c8a;
+  --board-bronze: #985032;
+}
+
+.public-shell, .scoreboard {
+  color: var(--board-ink);
+  font-family: var(--board-font);
+  font-variant-numeric: tabular-nums;
+}
+.public-shell { background: var(--board-paper); }
+/* Only the alignment differs from the shared select controls on the public boards. */
+.board-field, .sb-select {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding-inline: 1.375rem; text-align: center;
+}
+:is(.board-field, .sb-select) [data-slot='select-value'] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.board-field, .sb-select) > svg:last-child { position: absolute; inset-block: 0; right: .45rem; margin-block: auto; }
+.dark :is(.public-shell, .scoreboard) { color-scheme: dark; }
+.public-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--board-line-strong);
+  background: var(--board-surface);
+}
+.public-bar, .public-main {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(14px, 3.5vw, 56px);
+}
+.public-bar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; min-height: 3.75rem; gap: 1rem;
+}
+.public-brand { display: inline-flex; justify-self: start; align-items: center; gap: .625rem; }
+.public-mark { width: 2rem; height: 2rem; flex: none; color: var(--board-ink); }
+.public-brand-name { font-size: var(--board-type-name); line-height: 1.25; font-weight: 650; }
+.public-brand-sub { margin-top: 2px; color: var(--board-muted); font-size: var(--board-type-caption); letter-spacing: .018em; line-height: 1.2; }
+.public-tools { display: contents; }
+.public-utilities, .public-nav { display: flex; align-items: center; }
+.public-utilities { justify-self: end; gap: .25rem; }
+.public-nav { align-self: stretch; justify-content: center; gap: 1.5rem; }
+.public-nav a {
+  display: inline-flex; align-items: center; align-self: stretch; position: relative; padding-inline: .25rem;
+  color: var(--board-text); font-size: var(--board-type-body); font-weight: 550; white-space: nowrap;
+}
+.public-nav a[aria-current='page'] { color: var(--board-accent); font-weight: 650; }
+.public-nav a[aria-current='page']::after {
+  position: absolute; inset: auto 0 -1px; content: ''; height: 3px; border-radius: 2px 2px 0 0; background: currentColor;
+}
+.public-nav a:hover { color: var(--board-accent); }
+.public-main { min-width: 0; flex: 1; padding-block: clamp(22px, 2.4vw, 36px) 36px; }
+.public-footer { padding: 16px; border-top: 1px solid var(--board-line); color: var(--board-muted); font-size: var(--board-type-caption); text-align: center; }
+
+.board-rank {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 2.65rem; min-height: 1.875rem;
+  padding: 0 5px; border-radius: 4px; background: var(--board-sunken); color: var(--board-text);
+  font: 650 var(--board-type-number)/1.1 var(--board-mono); font-variant-numeric: tabular-nums;
+}
+:is(.board-rank, .board-medal-swatch)[data-medal='gold'] { background: var(--board-gold); color: #382600; }
+:is(.board-rank, .board-medal-swatch)[data-medal='silver'] { background: var(--board-silver); color: white; }
+:is(.board-rank, .board-medal-swatch)[data-medal='bronze'] { background: var(--board-bronze); color: white; }
+.board-rank--off { border: 1px dashed var(--board-off-line); background: transparent; color: var(--board-muted); font-weight: 500; }
+
+.board-medal-key, .board-medal-key > span { display: inline-flex; align-items: center; }
+.board-medal-key { flex-wrap: wrap; justify-content: center; gap: .25rem .7rem; color: var(--board-muted); font: 400 var(--board-type-caption)/1.5 var(--board-font); }
+.board-medal-key > span { gap: 4px; white-space: nowrap; }
+.board-medal-swatch { width: 8px; height: 8px; border-radius: 2px; }
+.board-status {
+  display: inline-block; max-width: 100%; padding: 1px 5px; border: 1px solid var(--board-line-strong); border-radius: 3px;
+  color: var(--board-text); font: 500 var(--board-type-caption)/1.35 var(--board-font); overflow-wrap: anywhere; vertical-align: middle;
+}
+.public-header a:not([data-slot]):focus-visible, .public-shell :where(a, button):not([data-slot]):focus-visible {
+  outline: 2px solid var(--board-accent); outline-offset: 2px;
+}
+@media (max-width: 44rem) {
+  .public-bar { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 3.25rem; gap: 0 .5rem; }
+  .public-mark { width: 1.5rem; height: 1.5rem; }
+  .public-brand { gap: .25rem; }
+  .public-brand-name { font-size: 1rem; }
+  .public-brand-sub { display: none; }
+  .public-tools { display: flex; align-items: center; justify-content: flex-end; flex: 1 0 auto; gap: .25rem; }
+  .public-nav { min-height: 3.25rem; gap: .55rem; }
+  .public-nav a { padding-inline: 1px; font-size: .875rem; }
+  .public-utilities { gap: 2px; }
+  .public-utilities > [data-slot='separator'] { display: none; }
+  .public-utilities > button { width: 2rem; padding: 0; }
+  .public-main { padding-block: 1.2rem 1.75rem; }
+  .board-rank { min-width: 2.125rem; min-height: 1.7rem; padding-inline: .25rem; }
+}
+@media (max-width: 22.5rem) {
+  .public-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding-top: .25rem; }
+  .public-tools { display: contents; }
+  .public-nav { grid-area: 2 / 1 / 3 / -1; min-height: 2.125rem; gap: 1.5rem; }
+  .public-utilities { grid-area: 1 / 2; }
+}
