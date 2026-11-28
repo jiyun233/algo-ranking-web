@@ -51,6 +51,7 @@ import { ContestTypesPanel } from '../components/ContestTypesPanel';
 import { PageHeader } from '../components/page-header';
 import { Pagination } from '../components/Pagination';
 import { useLiveData } from '../hooks/useLiveData';
+import { formatScore, rankTypeLabel } from '../lib/utils';
 import type {
   Contest,
   ContestInput,
@@ -131,6 +132,11 @@ function ImportPreview({ report }: { report: ImportReport }) {
     <div className="flex flex-col gap-3">
       <div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
         <span className="font-medium">{report.contestName}</span>
+        {rankTypeLabel(report.rankType, report.scoreBased) ? (
+          <Badge variant="outline" className="text-[11px]">
+            {rankTypeLabel(report.rankType, report.scoreBased)}
+          </Badge>
+        ) : null}
         <span className="text-muted-foreground">
           {report.officialCount === null
             ? `匹配 ${report.matchedCount} 人 · 计入加分 ${report.scoredCount} 人`
@@ -150,7 +156,9 @@ function ImportPreview({ report }: { report: ImportReport }) {
                 <TableHead className="pl-3">选手</TableHead>
                 <TableHead>平台账号</TableHead>
                 <TableHead>状态</TableHead>
-                <TableHead className="text-right">过题</TableHead>
+                <TableHead className="text-right">
+                  {report.scoreBased ? '总分' : '过题'}
+                </TableHead>
                 <TableHead className="pr-3 text-right">排名</TableHead>
               </TableRow>
             </TableHeader>
@@ -180,7 +188,11 @@ function ImportPreview({ report }: { report: ImportReport }) {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {entry.valid ? entry.acCount : '—'}
+                    {entry.valid
+                      ? report.scoreBased
+                        ? formatScore(entry.score)
+                        : entry.acCount
+                      : '—'}
                   </TableCell>
                   <TableCell className="pr-3 text-right tabular-nums">
                     {entry.rank ?? '—'}
@@ -193,7 +205,8 @@ function ImportPreview({ report }: { report: ImportReport }) {
       )}
 
       <p className="text-muted-foreground text-xs">
-        加分按官方排名计算：有效参赛 n 人时，第 1 名得 n × 倍率分，同排名同分并跳号；若某选手排名超出接口返回范围，会按其提交记录（过题数、罚时）排在其他选手之后计分。
+        加分按官方排名计算：有效参赛 n 人时，第 1 名得 n × 倍率分，同排名同分并跳号；若某选手排名超出接口返回范围，会按其提交记录（
+        {report.scoreBased ? '总分' : '过题数、罚时'}）排在其他选手之后计分。
       </p>
     </div>
   );
@@ -559,6 +572,11 @@ export function ContestsPage() {
                               <Badge variant="outline" className="w-fit font-mono text-[11px]">
                                 {PLATFORM_LABEL[contest.platform]} #{contest.externalId}
                               </Badge>
+                              {rankTypeLabel(contest.rankType, contest.scoreBased) ? (
+                                <Badge variant="outline" className="w-fit text-[11px]">
+                                  {rankTypeLabel(contest.rankType, contest.scoreBased)}
+                                </Badge>
+                              ) : null}
                               <span className="text-muted-foreground text-[11px]">
                                 同步于 {formatDateTime(contest.lastSyncedAt)}
                               </span>

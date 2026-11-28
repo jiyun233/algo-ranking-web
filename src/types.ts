@@ -38,6 +38,10 @@ export interface Contest {
   lastSyncedAt: string | null;
   /** 本场加分倍率：基础分（参赛人数 - 名次序号）× 倍率 */
   scoreMultiplier: number;
+  /** 平台赛制标识，例如牛客的 ICPC / WEEKLY / OI / IOI */
+  rankType: string | null;
+  /** 是否按总分排名（牛客 OI / IOI / 周赛） */
+  scoreBased: boolean;
   contestantIds: number[];
   participants: ContestParticipant[];
   participantCount: number;
@@ -63,6 +67,8 @@ export interface ContestResult {
   baseScore: number | null;
   acCount: number;
   penalty: number;
+  /** 平台总分，按总分赛制（牛客 OI / IOI / 周赛）才有值 */
+  totalScore: number | null;
   externalRank: number | null;
   source: ResultSource;
   status: ResultStatus;
@@ -167,6 +173,8 @@ export interface ImportMatchEntry {
   rank: number | null;
   acCount: number;
   penalty: number;
+  /** 平台总分，按总分赛制（牛客 OI / IOI / 周赛）才有值 */
+  score: number | null;
   valid: boolean;
   reason: ImportMatchReason;
   problems: ImportProblemResult[];
@@ -176,6 +184,10 @@ export interface ImportReport {
   platform: ContestPlatform;
   externalId: string;
   contestName: string;
+  /** 平台赛制标识，例如牛客的 ICPC / WEEKLY / OI / IOI */
+  rankType: string | null;
+  /** 是否按总分排名 */
+  scoreBased: boolean;
   officialCount: number | null;
   matchedCount: number;
   scoredCount: number;
@@ -202,6 +214,8 @@ export interface ContestDetailRow {
   name: string;
   acCount: number;
   penalty: number;
+  /** 平台总分，按总分赛制（牛客 OI / IOI / 周赛）才有值 */
+  totalScore: number | null;
   solved: number;
   externalRank: number | null;
   source: ResultSource;

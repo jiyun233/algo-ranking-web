@@ -57,7 +57,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { RESULT_STATUS_LABELS } from '../utils/format';
-import { cn } from '@/lib/utils';
+import { cn, formatScore, rankTypeLabel } from '@/lib/utils';
 
 interface DraftRow {
   solved: string;
@@ -615,6 +615,14 @@ export function ScoresPage() {
                               {selectedContest.externalId}
                             </Badge>
                           ) : null}
+                          {rankTypeLabel(
+                            selectedContest.rankType,
+                            selectedContest.scoreBased,
+                          ) ? (
+                            <Badge variant="outline" className="text-[11px]">
+                              {rankTypeLabel(selectedContest.rankType, selectedContest.scoreBased)}
+                            </Badge>
+                          ) : null}
                           <span className="text-muted-foreground text-xs">
                             共 {summary.count} 位选手
                           </span>
@@ -734,7 +742,9 @@ export function ScoresPage() {
                           <TableHead className="w-[52px] pl-5">#</TableHead>
                           <TableHead>选手</TableHead>
                           <TableHead className="w-[160px]">本场别名</TableHead>
-                          <TableHead className="w-[80px] text-right">过题</TableHead>
+                          <TableHead className="w-[80px] text-right">
+                            {selectedContest.scoreBased ? '总分' : '过题'}
+                          </TableHead>
                           <TableHead className="w-[70px] text-right">罚时</TableHead>
                           <TableHead className="w-[150px]">状态</TableHead>
                           <TableHead className="w-[64px] text-center">计入</TableHead>
@@ -817,7 +827,11 @@ export function ScoresPage() {
                                   />
                                 </TableCell>
                                 <TableCell className="text-muted-foreground text-right tabular-nums">
-                                  {result.source === 'import' ? result.acCount : '—'}
+                                  {result.source === 'import'
+                                    ? selectedContest.scoreBased
+                                      ? formatScore(result.totalScore)
+                                      : result.acCount
+                                    : '—'}
                                 </TableCell>
                                 <TableCell className="text-muted-foreground text-right tabular-nums">
                                   {result.source === 'import' ? result.penalty : '—'}

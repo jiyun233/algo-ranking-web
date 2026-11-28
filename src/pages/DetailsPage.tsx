@@ -38,7 +38,7 @@ import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestDetail, ContestDetailCell, ContestDetailRow } from '../types';
 import { resultStatusText } from '../utils/format';
-import { cn } from '@/lib/utils';
+import { cn, formatScore, rankTypeLabel } from '@/lib/utils';
 
 const PLATFORM_LABEL: Record<Contest['platform'], string> = {
   manual: '手动录入',
@@ -280,6 +280,11 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
                   {PLATFORM_LABEL[detail.contest.platform]} #{detail.contest.externalId}
                 </Badge>
               ) : null}
+              {rankTypeLabel(detail.contest.rankType, detail.contest.scoreBased) ? (
+                <Badge variant="outline" className="text-[11px]">
+                  {rankTypeLabel(detail.contest.rankType, detail.contest.scoreBased)}
+                </Badge>
+              ) : null}
               {detail.contest.scoreMultiplier !== 1 ? (
                 <Badge variant="outline" className="text-[11px]">
                   加分倍率 ×{detail.contest.scoreMultiplier}
@@ -338,7 +343,9 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
                         <span className="font-mono">{problem.label}</span>
                       </TableHead>
                     ))}
-                    <TableHead className="text-right">过题</TableHead>
+                    <TableHead className="text-right">
+                      {detail.contest.scoreBased ? '总分' : '过题'}
+                    </TableHead>
                     <TableHead className="text-right">罚时</TableHead>
                     <TableHead className="text-right">加分</TableHead>
                     {editable ? <TableHead className="w-[60px]" /> : null}
@@ -380,7 +387,7 @@ export function DetailsPage({ editable = false }: DetailsPageProps) {
                         </TableCell>
                       ))}
                       <TableCell className="text-right font-medium tabular-nums">
-                        {row.acCount}
+                        {detail.contest.scoreBased ? formatScore(row.totalScore) : row.acCount}
                       </TableCell>
                       <TableCell className="text-muted-foreground text-right tabular-nums">
                         {row.penalty}
