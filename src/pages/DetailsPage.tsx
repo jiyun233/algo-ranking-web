@@ -32,13 +32,20 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-import { contestApi, authApi } from '../api';
+import { contestApi } from '../api';
 import { toErrorMessage } from '../api/http';
 import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
 import type { Contest, ContestDetail, ContestDetailCell, ContestDetailRow } from '../types';
 import { resultStatusText } from '../utils/format';
 import { cn } from '@/lib/utils';
+
+const PLATFORM_LABEL: Record<Contest['platform'], string> = {
+  manual: '手动录入',
+  codeforces: 'Codeforces',
+  atcoder: 'AtCoder',
+  nowcoder: '牛客',
+};
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return '';
@@ -71,8 +78,12 @@ interface RowEditorState {
   items: { label: string; solved: boolean; minutes: string; attempts: string }[];
 }
 
-export function DetailsPage() {
-  const [isAdmin, setIsAdmin] = useState(false);
+interface DetailsPageProps {
+  /** 仅管理后台开启编辑能力，公开页面只读 */
+  editable?: boolean;
+}
+
+export function DetailsPage({ editable = false }: DetailsPageProps) {
   const [contests, setContests] = useState<Contest[]>([]);
   const [contestId, setContestId] = useState<number | null>(null);
   const [detail, setDetail] = useState<ContestDetail | null>(null);
@@ -97,20 +108,6 @@ export function DetailsPage() {
   useEffect(() => {
     void loadContests();
   }, [loadContests]);
-
-  // 公开页面没有 AdminGate 包裹，这里单独探测登录状态以决定是否显示编辑入口
-  useEffect(() => {
-    let cancelled = false;
-    authApi
-      .me()
-      .then(() => {
-        if (!cancelled) setIsAdmin(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const loadDetail = useCallback(
     async (id: number, silent = false) => {
@@ -229,7 +226,7 @@ export function DetailsPage() {
         description="按比赛查看每位参赛选手的逐题通过情况：绿色表示通过（数字为用时分钟，+n 为失败次数），红色表示未通过（数字为失败次数）。"
       >
         <div className="flex items-center gap-2">
-          {isAdmin && detail ? (
+          {editable && detail ? (
             <>
               <Button type="button" variant="outline" onClick={openLabels}>
                 <Settings2 />
@@ -280,8 +277,12 @@ export function DetailsPage() {
               )}
               {detail.contest.platform !== 'manual' ? (
                 <Badge variant="outline" className="font-mono text-[11px]">
-                  {detail.contest.platform === 'atcoder' ? 'AtCoder' : 'Codeforces'} #
-                  {detail.contest.externalId}
+                  {PLATFORM_LABEL[detail.contest.platform]} #{detail.contest.externalId}
+                </Badge>
+              ) : null}
+              {detail.contest.scoreMultiplier !== 1 ? (
+                <Badge variant="outline" className="text-[11px]">
+                  加分倍率 ×{detail.contest.scoreMultiplier}
                 </Badge>
               ) : null}
               <span className="text-muted-foreground text-xs">
@@ -289,7 +290,7 @@ export function DetailsPage() {
               </span>
               {detail.contest.platform === 'atcoder' && rows.length > 0 && !hasProblemDetails ? (
                 <span className="text-muted-foreground text-xs">
-                  · 逐题数据待补全{isAdmin ? '，可点右上角「补全逐题数据」' : ''}
+                  · 逐题数据待补全{editable ? '，可点右上角「补全逐题数据」' : ''}
                 </span>
               ) : null}
             </>
@@ -313,7 +314,7 @@ export function DetailsPage() {
           ) : problems.length === 0 ? (
             <div className="text-muted-foreground flex h-40 flex-col items-center justify-center gap-2 text-sm">
               <span>该比赛还没有题目明细</span>
-              {isAdmin ? (
+              {editable ? (
                 <Button type="button" variant="outline" size="sm" onClick={openLabels}>
                   <Settings2 />
                   设置题目
@@ -340,7 +341,7 @@ export function DetailsPage() {
                     <TableHead className="text-right">过题</TableHead>
                     <TableHead className="text-right">罚时</TableHead>
                     <TableHead className="text-right">加分</TableHead>
-                    {isAdmin ? <TableHead className="w-[60px]" /> : null}
+                    {editable ? <TableHead className="w-[60px]" /> : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -387,7 +388,7 @@ export function DetailsPage() {
                       <TableCell className="text-right font-semibold tabular-nums">
                         {row.solved}
                       </TableCell>
-                      {isAdmin ? (
+                      {editable ? (
                         <TableCell>
                           <Button
                             type="button"
@@ -409,7 +410,9 @@ export function DetailsPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={labelsOpen} onOpenChange={setLabelsOpen}>
+      {editable ? (
+        <>
+          <Dialog open={labelsOpen} onOpenChange={setLabelsOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>设置题目</DialogTitle>
@@ -544,6 +547,8 @@ export function DetailsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+        </>
+      ) : null}
     </div>
   );
 }

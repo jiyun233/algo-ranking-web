@@ -71,11 +71,19 @@ interface ContestFormState {
   typeId: number | null;
   platform: ContestPlatform;
   externalId: string;
+  scoreMultiplier: string;
 }
 
 function createDefaultForm(): ContestFormState {
-  return { name: '', typeId: null, platform: 'manual', externalId: '' };
+  return { name: '', typeId: null, platform: 'manual', externalId: '', scoreMultiplier: '1' };
 }
+
+const PLATFORM_LABEL: Record<ContestPlatform, string> = {
+  manual: '手动录入',
+  codeforces: 'Codeforces',
+  atcoder: 'AtCoder',
+  nowcoder: '牛客',
+};
 
 const REASON_LABEL: Record<ImportMatchEntry['reason'], string> = {
   ok: '已匹配',
@@ -100,7 +108,7 @@ function notifyImportIssues(report: ImportReport): void {
   const meaningless = report.entries.filter((entry) => entry.reason === 'no_submission');
 
   if (invalid.length > 0) {
-    toast.error(`以下 Codeforces 账号不存在，请核对拼写：${listNames(invalid)}`);
+    toast.error(`以下平台账号不存在，请核对拼写：${listNames(invalid)}`);
   }
   if (absent.length > 0) {
     toast.warning(`以下选手没有参加这场比赛：${listNames(absent)}`);
@@ -132,7 +140,7 @@ function ImportPreview({ report }: { report: ImportReport }) {
 
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          还没有选手填写 Codeforces 账号，请先到「选手管理」补充。
+          还没有选手填写对应平台账号，请先到「选手管理」补充。
         </p>
       ) : (
         <div className="max-h-64 overflow-y-auto rounded-md border">
@@ -140,7 +148,7 @@ function ImportPreview({ report }: { report: ImportReport }) {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-3">选手</TableHead>
-                <TableHead>CF 账号</TableHead>
+                <TableHead>平台账号</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead className="text-right">过题</TableHead>
                 <TableHead className="pr-3 text-right">排名</TableHead>
@@ -185,7 +193,7 @@ function ImportPreview({ report }: { report: ImportReport }) {
       )}
 
       <p className="text-muted-foreground text-xs">
-        加分按官方排名计算：有效参赛 n 人时，最高加 n 分，同排名同分并跳号，最低 1 分；若某选手排名超出 Codeforces 接口返回范围，会按其提交记录（过题数、罚时）排在其他选手之后计分。
+        加分按官方排名计算：有效参赛 n 人时，第 1 名得 n × 倍率分，同排名同分并跳号；若某选手排名超出接口返回范围，会按其提交记录（过题数、罚时）排在其他选手之后计分。
       </p>
     </div>
   );
@@ -308,6 +316,7 @@ export function ContestsPage() {
       typeId: contest.typeId,
       platform: contest.platform,
       externalId: contest.externalId ?? '',
+      scoreMultiplier: String(contest.scoreMultiplier ?? 1),
     });
     setFormError(null);
     resetPreview();
@@ -328,9 +337,8 @@ export function ContestsPage() {
     setPreviewLoading(true);
     setPreviewError(null);
     try {
-      setPreview(
-        await integrationApi.preview(form.platform === 'atcoder' ? 'atcoder' : 'codeforces', externalId),
-      );
+      const platform = form.platform === 'manual' ? 'codeforces' : form.platform;
+      setPreview(await integrationApi.preview(platform, externalId));
     } catch (error) {
       setPreview(null);
       setPreviewError(toErrorMessage(error));
@@ -348,8 +356,18 @@ export function ContestsPage() {
     }
     if (isImport && !form.externalId.trim()) {
       setFormError(
-        form.platform === 'atcoder' ? '请填写 AtCoder 比赛 ID（例如 abc300）' : '请填写 Codeforces 比赛 ID',
+        form.platform === 'atcoder'
+          ? '请填写 AtCoder 比赛 ID（例如 abc300）'
+          : form.platform === 'nowcoder'
+            ? '请填写牛客比赛 ID（数字，例如 143482）'
+            : '请填写 Codeforces 比赛 ID',
       );
+      return;
+    }
+
+    const multiplier = Number(form.scoreMultiplier);
+    if (!Number.isFinite(multiplier) || multiplier < 0 || multiplier > 100) {
+      setFormError('加分倍率需要是 0 到 100 之间的数字');
       return;
     }
 
@@ -361,6 +379,7 @@ export function ContestsPage() {
         typeId: form.typeId,
         platform: editing ? editing.platform : form.platform,
         externalId: editing ? editing.externalId : form.externalId.trim() || null,
+        scoreMultiplier: multiplier,
         participants: isImport ? [] : preservedParticipants,
       };
 
@@ -430,7 +449,7 @@ export function ContestsPage() {
         description={
           tab === 'types'
             ? '维护比赛分类，例如牛客、C、A、Codeforces 等。切换至「比赛列表」可创建比赛。'
-            : '创建与维护比赛。Codeforces 比赛可直接填写比赛 ID 导入并自动计算加分，也可手动录入成绩。'
+            : '创建与维护比赛。Codeforces / AtCoder / 牛客比赛可直接填写比赛 ID 导入并自动计算加分（支持设置本场加分倍率），也可手动录入成绩。'
         }
       >
         {tab === 'contests' ? (
@@ -538,8 +557,7 @@ export function ContestsPage() {
                           {contest.platform !== 'manual' ? (
                             <div className="flex flex-col gap-1">
                               <Badge variant="outline" className="w-fit font-mono text-[11px]">
-                                {contest.platform === 'atcoder' ? 'AtCoder' : 'Codeforces'} #
-                                {contest.externalId}
+                                {PLATFORM_LABEL[contest.platform]} #{contest.externalId}
                               </Badge>
                               <span className="text-muted-foreground text-[11px]">
                                 同步于 {formatDateTime(contest.lastSyncedAt)}
@@ -628,7 +646,7 @@ export function ContestsPage() {
             <DialogDescription>
               {editing
                 ? `正在编辑 ID #${editing.id}`
-                : '可以选择手动录入，或填写 Codeforces 比赛 ID 自动导入成绩'}
+                : '可以选择手动录入，或填写 Codeforces / AtCoder / 牛客比赛 ID 自动导入成绩'}
             </DialogDescription>
           </DialogHeader>
 
@@ -656,6 +674,7 @@ export function ContestsPage() {
                     <SelectItem value="manual">手动录入</SelectItem>
                     <SelectItem value="codeforces">Codeforces 导入</SelectItem>
                     <SelectItem value="atcoder">AtCoder 导入</SelectItem>
+                    <SelectItem value="nowcoder">牛客导入</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -670,7 +689,7 @@ export function ContestsPage() {
                   id="contest-name"
                   value={form.name}
                   maxLength={80}
-                  placeholder={isImportMode ? '留空则使用 Codeforces 比赛名称' : '例如 秋季算法热身赛'}
+                  placeholder={isImportMode ? '留空则使用平台比赛名称' : '例如 秋季算法热身赛'}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                   autoFocus
                 />
@@ -696,20 +715,44 @@ export function ContestsPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="grid gap-2">
+                <Label htmlFor="contest-multiplier">本场加分倍率</Label>
+                <Input
+                  id="contest-multiplier"
+                  value={form.scoreMultiplier}
+                  inputMode="decimal"
+                  placeholder="1"
+                  className="font-mono"
+                  onChange={(event) => setForm({ ...form, scoreMultiplier: event.target.value })}
+                />
+                <p className="text-muted-foreground text-xs">
+                  最终分 = 基础分 × 倍率（取整）。导入比赛的基础分为「计分人数 - 名次序号」，手动录入比赛的基础分为填写的分数；例如倍率 2、5 人参赛时依次为 10、8、6、4、2 分。
+                </p>
+              </div>
             </div>
 
             {isImportMode ? (
               <div className="grid gap-3">
                 <div className="grid gap-2">
                   <Label htmlFor="contest-external-id">
-                    {form.platform === 'atcoder' ? 'AtCoder 比赛 ID' : 'Codeforces 比赛 ID'}
+                    {form.platform === 'atcoder'
+                      ? 'AtCoder 比赛 ID'
+                      : form.platform === 'nowcoder'
+                        ? '牛客比赛 ID'
+                        : 'Codeforces 比赛 ID'}
                   </Label>
                   <div className="flex gap-2">
                     <Input
                       id="contest-external-id"
                       value={form.externalId}
                       inputMode={form.platform === 'atcoder' ? 'text' : 'numeric'}
-                      placeholder={form.platform === 'atcoder' ? '例如 abc300' : '例如 1900'}
+                      placeholder={
+                        form.platform === 'atcoder'
+                          ? '例如 abc300'
+                          : form.platform === 'nowcoder'
+                            ? '例如 143482'
+                            : '例如 1900'
+                      }
                       className="font-mono"
                       onChange={(event) => {
                         setForm({ ...form, externalId: event.target.value });
@@ -729,7 +772,9 @@ export function ContestsPage() {
                   <p className="text-muted-foreground text-xs">
                     {form.platform === 'atcoder'
                       ? 'AtCoder 比赛 ID 形如 abc300；名次来自官方成绩页，逐题通过情况会在导入后于后台补全。'
-                      : '填写比赛 ID（如 1900）后点击「预览匹配」，确认选手匹配情况再保存。'}
+                      : form.platform === 'nowcoder'
+                        ? '牛客比赛 ID 是比赛页网址中的数字（如 143482）；名次与逐题数据均来自官方榜单。'
+                        : '填写比赛 ID（如 1900）后点击「预览匹配」，确认选手匹配情况再保存。'}
                   </p>
                 </div>
 

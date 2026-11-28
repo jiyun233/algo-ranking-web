@@ -46,7 +46,12 @@ import { Textarea } from '@/components/ui/textarea';
 
 const PAGE_SIZE = 8;
 
-const EMPTY_FORM: ContestantInput = { name: '', cfHandle: '', atcoderHandle: '' };
+const EMPTY_FORM: ContestantInput = {
+  name: '',
+  cfHandle: '',
+  atcoderHandle: '',
+  nowcoderHandle: '',
+};
 
 export function ContestantsPage() {
   const [page, setPage] = useState(1);
@@ -145,6 +150,7 @@ export function ContestantsPage() {
       name: contestant.name,
       cfHandle: contestant.cfHandle ?? '',
       atcoderHandle: contestant.atcoderHandle ?? '',
+      nowcoderHandle: contestant.nowcoderHandle ?? '',
     });
     setFormError(null);
     setFormOpen(true);
@@ -168,6 +174,7 @@ export function ContestantsPage() {
         name: form.name.trim(),
         cfHandle: form.cfHandle?.trim() || null,
         atcoderHandle: form.atcoderHandle?.trim() || null,
+        nowcoderHandle: form.nowcoderHandle?.trim() || null,
       };
       if (editing) {
         await contestantApi.update(editing.id, payload);
@@ -272,6 +279,7 @@ export function ContestantsPage() {
                 <TableHead className="pl-5">选手</TableHead>
                 <TableHead>Codeforces</TableHead>
                 <TableHead>AtCoder</TableHead>
+                <TableHead>牛客</TableHead>
                 <TableHead className="w-[100px] text-right">当前分数</TableHead>
                 <TableHead className="pr-5 text-right">操作</TableHead>
               </TableRow>
@@ -279,7 +287,7 @@ export function ContestantsPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground h-32 text-center">
+                  <TableCell colSpan={6} className="text-muted-foreground h-32 text-center">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="size-4 animate-spin" />
                       正在加载选手数据…
@@ -288,7 +296,7 @@ export function ContestantsPage() {
                 </TableRow>
               ) : data.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground h-32 text-center">
+                  <TableCell colSpan={6} className="text-muted-foreground h-32 text-center">
                     暂无选手，点击右上角「新增选手」开始录入。
                   </TableCell>
                 </TableRow>
@@ -308,6 +316,9 @@ export function ContestantsPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground font-mono text-xs">
                       {contestant.atcoderHandle ?? '—'}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground font-mono text-xs">
+                      {contestant.nowcoderHandle ?? '—'}
                     </TableCell>
                     <TableCell className="text-right font-semibold tabular-nums">
                       {scores[contestant.id] ?? '—'}
@@ -415,9 +426,20 @@ export function ContestantsPage() {
                   onChange={(event) => setForm({ ...form, atcoderHandle: event.target.value })}
                 />
               </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="contestant-nowcoder">牛客账号</Label>
+                <Input
+                  id="contestant-nowcoder"
+                  value={form.nowcoderHandle ?? ''}
+                  maxLength={40}
+                  placeholder="用户名或数字 UID"
+                  className="font-mono"
+                  onChange={(event) => setForm({ ...form, nowcoderHandle: event.target.value })}
+                />
+              </div>
             </div>
             <p className="text-muted-foreground text-xs">
-              填写 Codeforces 账号后，导入 Codeforces 比赛时会自动匹配该选手并计算加分；AtCoder 账号仅保存，暂未接入。
+              填写对应平台账号后，导入该平台的比赛时会自动匹配选手并计算加分。牛客可填用户名或数字 UID。
             </p>
           </form>
 

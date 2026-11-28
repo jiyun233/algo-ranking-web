@@ -52,6 +52,8 @@ export const contestApi = {
   listAll: () => http.get<{ items: Contest[] }>('/contests/all'),
   create: (input: ContestInput) => http.post<ContestCreateResult>('/contests', input),
   update: (id: number, input: ContestInput) => http.put<Contest>(`/contests/${id}`, input),
+  updateScoreMultiplier: (id: number, scoreMultiplier: number) =>
+    http.put<Contest>(`/contests/${id}/score-multiplier`, { scoreMultiplier }),
   remove: (id: number) => http.delete<void>(`/contests/${id}`),
   sync: (id: number) => http.post<ImportReport>(`/contests/${id}/sync`, {}),
   enrich: (id: number) => http.post<{ started: boolean }>(`/contests/${id}/enrich`, {}),
@@ -101,7 +103,7 @@ export const changeLogApi = {
 };
 
 export const integrationApi = {
-  preview: (platform: 'codeforces' | 'atcoder', contestId: string) =>
+  preview: (platform: 'codeforces' | 'atcoder' | 'nowcoder', contestId: string) =>
     http.get<ImportReport>(
       `/integrations/${platform}/preview${buildQuery({ contestId })}`,
     ),

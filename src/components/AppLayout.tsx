@@ -22,6 +22,7 @@ const ADMIN_NAV = [
   { to: '/admin/contestants', label: '选手管理', end: false },
   { to: '/admin/contests', label: '比赛管理', end: false },
   { to: '/admin/scores', label: '加分管理', end: false },
+  { to: '/admin/details', label: '比赛明细', end: false },
 ];
 
 const PUBLIC_NAV = [

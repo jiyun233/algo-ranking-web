@@ -1,4 +1,4 @@
-export type ContestPlatform = 'manual' | 'codeforces' | 'atcoder';
+export type ContestPlatform = 'manual' | 'codeforces' | 'atcoder' | 'nowcoder';
 export type ResultSource = 'manual' | 'import';
 
 /** 选手在某场比赛中的状态 */
@@ -9,6 +9,7 @@ export interface Contestant {
   name: string;
   cfHandle: string | null;
   atcoderHandle: string | null;
+  nowcoderHandle: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,6 +36,8 @@ export interface Contest {
   platform: ContestPlatform;
   externalId: string | null;
   lastSyncedAt: string | null;
+  /** 本场加分倍率：基础分（参赛人数 - 名次序号）× 倍率 */
+  scoreMultiplier: number;
   contestantIds: number[];
   participants: ContestParticipant[];
   participantCount: number;
@@ -56,6 +59,8 @@ export interface ContestResult {
   alias: string | null;
   displayName: string;
   solved: number;
+  /** 手动录入比赛的基础分（最终分 = 基础分 × 倍率）；导入比赛为 null */
+  baseScore: number | null;
   acCount: number;
   penalty: number;
   externalRank: number | null;
@@ -123,6 +128,7 @@ export interface ContestantInput {
   name: string;
   cfHandle?: string | null;
   atcoderHandle?: string | null;
+  nowcoderHandle?: string | null;
 }
 
 export interface ContestTypeInput {
@@ -134,6 +140,7 @@ export interface ContestInput {
   typeId: number | null;
   platform?: ContestPlatform;
   externalId?: string | null;
+  scoreMultiplier?: number;
   participants?: ContestParticipantInput[];
 }
 

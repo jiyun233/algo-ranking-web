@@ -78,6 +78,13 @@ const STATUS_OPTIONS: { value: ResultStatus; label: string }[] = [
 const SCORE_TAG_PRESETS = ['作弊扣分', '违规调整', '补录', '修正'];
 const CUSTOM_SCORE_TAG = '其他';
 
+const PLATFORM_LABEL: Record<Contest['platform'], string> = {
+  manual: '手动录入',
+  codeforces: 'Codeforces',
+  atcoder: 'AtCoder',
+  nowcoder: '牛客',
+};
+
 interface ScoreMarkState {
   tag: string;
   customTag: string;
@@ -94,9 +101,17 @@ interface ReasonDialogState {
 function buildDrafts(results: ContestResult[]): Record<number, DraftRow> {
   const drafts: Record<number, DraftRow> = {};
   for (const result of results) {
-    drafts[result.id] = { solved: String(result.solved), alias: result.alias ?? '' };
+    drafts[result.id] = {
+      solved: String(result.baseScore ?? result.solved),
+      alias: result.alias ?? '',
+    };
   }
   return drafts;
+}
+
+/** 编辑框里显示的分数：手动录入比赛是基础分，导入比赛是最终分 */
+function editableScore(result: ContestResult): number {
+  return result.baseScore ?? result.solved;
 }
 
 function isSolvedValid(draft: DraftRow | undefined): boolean {
@@ -134,6 +149,8 @@ export function ScoresPage() {
   const [pendingSwitch, setPendingSwitch] = useState<number | null>(null);
   const [scoreMark, setScoreMark] = useState<ScoreMarkState | null>(null);
   const [reasonDialog, setReasonDialog] = useState<ReasonDialogState | null>(null);
+  const [multiplierDraft, setMultiplierDraft] = useState('1');
+  const [savingMultiplier, setSavingMultiplier] = useState(false);
   const [liveKey, setLiveKey] = useState(0);
 
   const solvedRefs = useRef(new Map<number, HTMLInputElement>());
@@ -192,12 +209,18 @@ export function ScoresPage() {
     [results],
   );
 
+  const selectedContest = useMemo(
+    () => contests.find((contest) => contest.id === selectedId) ?? null,
+    [contests, selectedId],
+  );
+
   const isDirty = useCallback(
     (result: ContestResult) => {
       const draft = drafts[result.id];
       if (!draft) return false;
       return (
-        draft.solved.trim() !== String(result.solved) || draft.alias.trim() !== (result.alias ?? '')
+        draft.solved.trim() !== String(editableScore(result)) ||
+        draft.alias.trim() !== (result.alias ?? '')
       );
     },
     [drafts],
@@ -226,7 +249,7 @@ export function ScoresPage() {
   const visibleResults = useMemo(() => {
     const query = keyword.trim().toLowerCase();
     return sortedResults.filter((result) => {
-      if (onlyEmpty && solvedValue(drafts[result.id], result.solved) > 0) return false;
+      if (onlyEmpty && solvedValue(drafts[result.id], editableScore(result)) > 0) return false;
       if (!query) return true;
       return (
         result.displayName.toLowerCase().includes(query) ||
@@ -236,6 +259,8 @@ export function ScoresPage() {
   }, [sortedResults, drafts, keyword, onlyEmpty]);
 
   const summary = useMemo(() => {
+    const multiplier = selectedContest?.scoreMultiplier ?? 1;
+    const isManual = selectedContest?.platform === 'manual';
     let total = 0;
     let scored = 0;
     let invalid = 0;
@@ -247,12 +272,14 @@ export function ScoresPage() {
         invalid += 1;
         continue;
       }
-      const value = solvedValue(draft, result.solved);
+      const base = solvedValue(draft, editableScore(result));
+      // 手动录入比赛按基础分 × 倍率计入排行榜
+      const value = isManual ? Math.round(base * multiplier) : base;
       total += value;
       if (value > 0) scored += 1;
     }
     return { total, scored, invalid, count: results.length, uncounted };
-  }, [results, drafts]);
+  }, [results, drafts, selectedContest]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Contest[]>();
@@ -269,10 +296,32 @@ export function ScoresPage() {
     return [...map.entries()].filter(([, list]) => list.length > 0);
   }, [contests, contestTypes]);
 
-  const selectedContest = useMemo(
-    () => contests.find((contest) => contest.id === selectedId) ?? null,
-    [contests, selectedId],
-  );
+  useEffect(() => {
+    setMultiplierDraft(String(selectedContest?.scoreMultiplier ?? 1));
+  }, [selectedContest?.id, selectedContest?.scoreMultiplier]);
+
+  /** 修改本场加分倍率并让后端按新倍率重排名次加分 */
+  const saveMultiplier = async () => {
+    if (!selectedContest) return;
+    const value = Number(multiplierDraft);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error('加分倍率需要是 0 到 100 之间的数字');
+      return;
+    }
+    setSavingMultiplier(true);
+    try {
+      const updated = await contestApi.updateScoreMultiplier(selectedContest.id, value);
+      setContests((current) =>
+        current.map((contest) => (contest.id === updated.id ? updated : contest)),
+      );
+      toast.success(`已将本场加分倍率设为 ${updated.scoreMultiplier}`);
+      await refreshResults();
+    } catch (error) {
+      toast.error(toErrorMessage(error));
+    } finally {
+      setSavingMultiplier(false);
+    }
+  };
 
   const updateDraft = (resultId: number, patch: Partial<DraftRow>) => {
     setDrafts((current) => ({
@@ -380,8 +429,8 @@ export function ScoresPage() {
     if (selectedId === null) return;
 
     const items: BulkResultItemInput[] = dirtyResults.map((result) => {
-      const solved = solvedValue(drafts[result.id], result.solved);
-      const scoreChanged = solved !== result.solved;
+      const solved = solvedValue(drafts[result.id], editableScore(result));
+      const scoreChanged = solved !== editableScore(result);
       return {
         resultId: result.id,
         solved,
@@ -417,7 +466,7 @@ export function ScoresPage() {
     }
 
     const scoreChanged = dirtyResults.some(
-      (result) => solvedValue(drafts[result.id], result.solved) !== result.solved,
+      (result) => solvedValue(drafts[result.id], editableScore(result)) !== editableScore(result),
     );
     if (scoreChanged) {
       // 改分必须有标签与理由，先弹窗收集
@@ -560,9 +609,10 @@ export function ScoresPage() {
                               未分类
                             </Badge>
                           )}
-                          {selectedContest.platform === 'codeforces' ? (
+                          {selectedContest.platform !== 'manual' ? (
                             <Badge variant="outline" className="font-mono text-[11px]">
-                              Codeforces #{selectedContest.externalId}
+                              {PLATFORM_LABEL[selectedContest.platform]} #
+                              {selectedContest.externalId}
                             </Badge>
                           ) : null}
                           <span className="text-muted-foreground text-xs">
@@ -594,6 +644,40 @@ export function ScoresPage() {
                             <span className="text-sm font-semibold tabular-nums">{chip.value}</span>
                           </div>
                         ))}
+                        <div className="bg-muted/50 flex items-center gap-1.5 rounded-md border px-3 py-1.5">
+                          <span className="text-muted-foreground text-[11px]">本场倍率</span>
+                          <Input
+                            className="h-7 w-16 px-1.5 text-right text-sm tabular-nums"
+                            value={multiplierDraft}
+                            inputMode="decimal"
+                            aria-label="本场加分倍率"
+                            onChange={(event) => setMultiplierDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                void saveMultiplier();
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            disabled={
+                              savingMultiplier ||
+                              multiplierDraft.trim() ===
+                                String(selectedContest.scoreMultiplier)
+                            }
+                            onClick={() => void saveMultiplier()}
+                          >
+                            {savingMultiplier ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              '保存'
+                            )}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </CardHeader>
@@ -685,6 +769,11 @@ export function ScoresPage() {
                           visibleResults.map((result, index) => {
                             const draft = drafts[result.id] ?? EMPTY_DRAFT;
                             const dirty = dirtyIds.has(result.id);
+                            const baseValue = solvedValue(draft, editableScore(result));
+                            const showFinal =
+                              selectedContest.platform === 'manual' &&
+                              selectedContest.scoreMultiplier !== 1 &&
+                              isSolvedValid(draft);
                             return (
                               <TableRow
                                 key={result.id}
@@ -701,9 +790,7 @@ export function ScoresPage() {
                                     <span className="font-medium">{result.contestantName}</span>
                                     {result.source === 'import' ? (
                                       <Badge variant="outline" className="text-[10px]">
-                                        {selectedContest.platform === 'atcoder'
-                                          ? 'AtCoder'
-                                          : 'Codeforces'}
+                                        {PLATFORM_LABEL[selectedContest.platform]}
                                       </Badge>
                                     ) : null}
                                   </div>
@@ -821,6 +908,12 @@ export function ScoresPage() {
                                       }
                                     }}
                                   />
+                                  {showFinal ? (
+                                    <div className="text-muted-foreground mt-1 text-[11px] tabular-nums">
+                                      ×{selectedContest.scoreMultiplier} ={' '}
+                                      {Math.round(baseValue * selectedContest.scoreMultiplier)}
+                                    </div>
+                                  ) : null}
                                   {result.scoreTag ? (
                                     <div
                                       className="text-muted-foreground mt-1 truncate text-[11px]"
@@ -839,7 +932,7 @@ export function ScoresPage() {
                   </div>
 
                   <p className="text-muted-foreground px-5 text-xs">
-                    提示：在「加分」输入框按 Enter 或 ↓ 可跳到下一位选手，↑ 返回上一位；修改分数保存时会要求填写改分标签与理由；标记为「不计分」后会自动按剩余计分选手重排本场加分（带改分标签的人工分值保持不变），该场不计入总榜并在榜单中减淡显示。
+                    提示：在「加分」输入框按 Enter 或 ↓ 可跳到下一位选手，↑ 返回上一位；手动录入的比赛填写的是基础分，保存时按本场倍率折算；修改分数保存时会要求填写改分标签与理由；标记为「不计分」后会自动按剩余计分选手重排本场加分（带改分标签的人工分值保持不变），该场不计入总榜并在榜单中减淡显示。
                   </p>
                 </>
               )}

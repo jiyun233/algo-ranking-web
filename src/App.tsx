@@ -39,6 +39,14 @@ export function App() {
           }
         />
         <Route
+          path="/admin/details"
+          element={
+            <AdminPage>
+              <DetailsPage editable />
+            </AdminPage>
+          }
+        />
+        <Route
           path="/admin"
           element={
             <AdminPage>
