@@ -1,0 +1,97 @@
+import { buildQuery, clientId, http } from './http';
+import type {
+  BulkResultItemInput,
+  Contest,
+  ContestInput,
+  ContestResult,
+  ContestType,
+  ContestTypeInput,
+  Contestant,
+  ContestantContestEntry,
+  ContestantInput,
+  DashboardStats,
+  Paginated,
+  RankingEntry,
+  ResultInput,
+  ResultUpdateInput,
+} from '../types';
+
+export const contestantApi = {
+  list: (params: { search?: string; page?: number; pageSize?: number }) =>
+    http.get<Paginated<Contestant>>(`/contestants${buildQuery(params)}`),
+  listAll: () => http.get<{ items: Contestant[] }>('/contestants/all'),
+  create: (input: ContestantInput) => http.post<Contestant>('/contestants', input),
+  createMany: (names: string[]) =>
+    http.post<{ created: number; items: Contestant[] }>('/contestants/batch', { names }),
+  update: (id: number, input: ContestantInput) => http.put<Contestant>(`/contestants/${id}`, input),
+  remove: (id: number) => http.delete<void>(`/contestants/${id}`),
+};
+
+export const contestTypeApi = {
+  list: () => http.get<{ items: ContestType[] }>('/contest-types'),
+  create: (input: ContestTypeInput) => http.post<ContestType>('/contest-types', input),
+  update: (id: number, input: ContestTypeInput) =>
+    http.put<ContestType>(`/contest-types/${id}`, input),
+  remove: (id: number) => http.delete<void>(`/contest-types/${id}`),
+};
+
+export const contestApi = {
+  list: (params: { search?: string; typeId?: number; page?: number; pageSize?: number }) =>
+    http.get<Paginated<Contest>>(`/contests${buildQuery(params)}`),
+  listAll: () => http.get<{ items: Contest[] }>('/contests/all'),
+  create: (input: ContestInput) => http.post<Contest>('/contests', input),
+  update: (id: number, input: ContestInput) => http.put<Contest>(`/contests/${id}`, input),
+  remove: (id: number) => http.delete<void>(`/contests/${id}`),
+  results: (contestId: number) =>
+    http.get<{ items: ContestResult[] }>(`/contests/${contestId}/results`),
+  saveResult: (contestId: number, input: ResultInput) =>
+    http.post<ContestResult>(`/contests/${contestId}/results`, input),
+  updateResult: (contestId: number, resultId: number, input: ResultUpdateInput) =>
+    http.put<ContestResult>(`/contests/${contestId}/results/${resultId}`, input),
+  bulkUpdateResults: (contestId: number, items: BulkResultItemInput[]) =>
+    http.put<{ items: ContestResult[] }>(`/contests/${contestId}/results/bulk`, { items }),
+  removeResult: (contestId: number, resultId: number) =>
+    http.delete<void>(`/contests/${contestId}/results/${resultId}`),
+};
+
+export const rankingApi = {
+  overall: (params?: { typeId?: number | 'none' }) =>
+    http.get<{ items: RankingEntry[] }>(`/rankings/overall${buildQuery(params ?? {})}`),
+  byContest: (contestId: number) =>
+    http.get<{ contest: Contest; items: RankingEntry[] }>(`/rankings/contests/${contestId}`),
+  contestantContests: (contestantId: number) =>
+    http.get<{ contestantName: string; items: ContestantContestEntry[] }>(
+      `/rankings/contestants/${contestantId}`,
+    ),
+};
+
+export const statsApi = {
+  get: () => http.get<DashboardStats>('/stats'),
+};
+
+export const authApi = {
+  login: (password: string) =>
+    http.post<{ ok: boolean; expiresAt: string }>('/auth/admin', { password }),
+  me: () => http.get<{ ok: boolean }>('/auth/me'),
+  logout: () => http.post<void>('/auth/logout', {}),
+};
+
+export interface DataChangeEvent {
+  path: string;
+  method: string;
+  clientId: string | null;
+  at: string;
+}
+
+export const liveApi = {
+  clientId,
+  subscribe: (onChange: (event: DataChangeEvent) => void) => {
+    const source = new EventSource('/api/events');
+    source.addEventListener('data-change', (event) => {
+      const payload = JSON.parse((event as MessageEvent<string>).data) as DataChangeEvent;
+      if (payload.clientId === clientId) return;
+      onChange(payload);
+    });
+    return () => source.close();
+  },
+};
