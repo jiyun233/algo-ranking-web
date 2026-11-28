@@ -4,7 +4,12 @@ import { toast } from 'sonner';
 
 import { adjustmentApi, contestantApi } from '../api';
 import { toErrorMessage } from '../api/http';
-import type { AdjustmentInput, Contestant, ScoreAdjustment } from '../types';
+import type {
+  AdjustmentInput,
+  Contestant,
+  ContestantScoreSummary,
+  ScoreAdjustment,
+} from '../types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,6 +44,20 @@ interface FormState {
 
 const EMPTY_FORM: FormState = { points: '', tag: TAG_PRESETS[0], customTag: '', reason: '' };
 
+interface TotalFormState {
+  points: string;
+  tag: string;
+  customTag: string;
+  reason: string;
+}
+
+const EMPTY_TOTAL_FORM: TotalFormState = {
+  points: '',
+  tag: TAG_PRESETS[0],
+  customTag: '',
+  reason: '',
+};
+
 function effectiveTag(form: FormState): string {
   return form.tag === CUSTOM_TAG ? form.customTag.trim() : form.tag;
 }
@@ -50,6 +69,8 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [totalForm, setTotalForm] = useState<TotalFormState>(EMPTY_TOTAL_FORM);
+  const [scoreSummary, setScoreSummary] = useState<ContestantScoreSummary | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
 
   const loadContestants = useCallback(async () => {
@@ -66,8 +87,12 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
 
   const loadItems = useCallback(async (contestantId: number) => {
     try {
-      const response = await adjustmentApi.list(contestantId);
-      setItems(response.items);
+      const [list, score] = await Promise.all([
+        adjustmentApi.list(contestantId),
+        adjustmentApi.score(contestantId),
+      ]);
+      setItems(list.items);
+      setScoreSummary(score);
     } catch (error) {
       toast.error(toErrorMessage(error));
     }
@@ -93,6 +118,41 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setEditingId(null);
+  };
+
+  /** 直接把当前总分改成指定值，差值记为一条积分调整 */
+  const submitTotal = async () => {
+    if (selectedId === null) {
+      toast.error('请先选择选手');
+      return;
+    }
+    const points = Number(totalForm.points.trim());
+    if (!Number.isInteger(points)) {
+      toast.error('请填写正确的目标分数（整数）');
+      return;
+    }
+    const tag = effectiveTag(totalForm);
+    if (!tag) {
+      toast.error('请填写改分标签');
+      return;
+    }
+    const reason = totalForm.reason.trim();
+    if (!reason) {
+      toast.error('请填写改分理由');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await adjustmentApi.setTotal({ contestantId: selectedId, points, tag, reason });
+      toast.success(`已将总分从 ${result.previousTotal} 改为 ${result.total}`);
+      setTotalForm(EMPTY_TOTAL_FORM);
+      await loadItems(selectedId);
+    } catch (error) {
+      toast.error(toErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const submit = async () => {
@@ -180,6 +240,7 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
               onValueChange={(value) => {
                 setSelectedId(Number(value));
                 resetForm();
+                setTotalForm(EMPTY_TOTAL_FORM);
               }}
             >
               <SelectTrigger className="w-[220px]">
@@ -193,6 +254,19 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="bg-muted/50 flex items-baseline gap-2 rounded-md border px-3 py-1.5">
+            <span className="text-muted-foreground text-[11px]">当前总分</span>
+            <span className="text-sm font-semibold tabular-nums">
+              {scoreSummary?.total ?? '—'}
+            </span>
+            {scoreSummary && scoreSummary.adjustment !== 0 ? (
+              <span className="text-muted-foreground text-[10px]">
+                （比赛 {scoreSummary.contestPoints}，调整 {scoreSummary.adjustment > 0 ? '+' : ''}
+                {scoreSummary.adjustment}）
+              </span>
+            ) : null}
           </div>
 
           <div className="bg-muted/50 flex items-baseline gap-2 rounded-md border px-3 py-1.5">
@@ -305,6 +379,82 @@ export function ScoreAdjustmentsPanel({ refreshKey }: { refreshKey: number }) {
             ) : null}
           </div>
         </div>
+      </CardContent>
+
+      <CardContent className="px-5">
+        <div className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed p-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="total-points" className="text-xs">
+              直接设置当前总分
+            </Label>
+            <Input
+              id="total-points"
+              className="h-8 w-[130px] tabular-nums"
+              inputMode="numeric"
+              placeholder={scoreSummary ? String(scoreSummary.total) : '例如 42'}
+              value={totalForm.points}
+              onChange={(event) =>
+                setTotalForm((current) => ({ ...current, points: event.target.value }))
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground text-xs font-medium">标签</span>
+            <Select
+              value={totalForm.tag}
+              onValueChange={(value) => setTotalForm((current) => ({ ...current, tag: value }))}
+            >
+              <SelectTrigger className="h-8 w-[130px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TAG_PRESETS.map((tag) => (
+                  <SelectItem key={tag} value={tag}>
+                    {tag}
+                  </SelectItem>
+                ))}
+                <SelectItem value={CUSTOM_TAG}>{CUSTOM_TAG}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {totalForm.tag === CUSTOM_TAG ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="total-custom-tag" className="text-xs">
+                自定义标签
+              </Label>
+              <Input
+                id="total-custom-tag"
+                className="h-8 w-[140px]"
+                placeholder="例如：线下赛补分"
+                value={totalForm.customTag}
+                onChange={(event) =>
+                  setTotalForm((current) => ({ ...current, customTag: event.target.value }))
+                }
+              />
+            </div>
+          ) : null}
+          <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+            <Label htmlFor="total-reason" className="text-xs">
+              改分理由
+            </Label>
+            <Input
+              id="total-reason"
+              className="h-8"
+              placeholder="例如：合并旧系统分数后统一校正"
+              value={totalForm.reason}
+              onChange={(event) =>
+                setTotalForm((current) => ({ ...current, reason: event.target.value }))
+              }
+            />
+          </div>
+          <Button type="button" size="sm" disabled={saving} onClick={() => void submitTotal()}>
+            {saving ? <Loader2 className="animate-spin" /> : null}
+            设为该总分
+          </Button>
+        </div>
+        <p className="text-muted-foreground mt-2 text-[11px]">
+          会按与原总分的差值自动生成一条积分调整记录，并在首页「分数变动记录」中留痕。
+        </p>
       </CardContent>
 
       <div className="overflow-x-auto border-t">

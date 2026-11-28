@@ -304,6 +304,22 @@ export function ScoresPage() {
     setOnlyEmpty(false);
   };
 
+  /** 刷新成绩但保留尚未保存的编辑内容 */
+  const refreshResults = useCallback(async () => {
+    if (selectedId === null) return;
+    try {
+      const response = await contestApi.results(selectedId);
+      const pending: Record<number, DraftRow> = {};
+      for (const result of results) {
+        if (isDirty(result) && drafts[result.id]) pending[result.id] = drafts[result.id];
+      }
+      setResults(response.items);
+      setDrafts({ ...buildDrafts(response.items), ...pending });
+    } catch {
+      // 状态已保存成功，刷新失败时保持当前数据即可
+    }
+  }, [selectedId, results, drafts, isDirty]);
+
   /** 即时保存选手状态与是否计分 */
   const saveStatus = useCallback(
     async (result: ContestResult, patch: Partial<ResultStatusInput>) => {
@@ -317,13 +333,15 @@ export function ScoresPage() {
         });
         setResults((current) => current.map((item) => (item.id === updated.id ? updated : item)));
         toast.success(`已更新「${result.contestantName}」的参赛状态`);
+        // 标记不计入后后端会重排本场加分，这里同步刷新分数
+        await refreshResults();
       } catch (error) {
         toast.error(toErrorMessage(error));
       } finally {
         setStatusSavingId(null);
       }
     },
-    [selectedId],
+    [selectedId, refreshResults],
   );
 
   const openReasonDialog = (result: ContestResult, status?: ResultStatus) => {
@@ -821,7 +839,7 @@ export function ScoresPage() {
                   </div>
 
                   <p className="text-muted-foreground px-5 text-xs">
-                    提示：在「加分」输入框按 Enter 或 ↓ 可跳到下一位选手，↑ 返回上一位；修改分数保存时会要求填写改分标签与理由；状态为作弊、违规等或取消「计入」的选手，该场不计分并在榜单中减淡显示。
+                    提示：在「加分」输入框按 Enter 或 ↓ 可跳到下一位选手，↑ 返回上一位；修改分数保存时会要求填写改分标签与理由；标记为「不计分」后会自动按剩余计分选手重排本场加分（带改分标签的人工分值保持不变），该场不计入总榜并在榜单中减淡显示。
                   </p>
                 </>
               )}

@@ -13,6 +13,7 @@ import type {
   Contestant,
   ContestantContestEntry,
   ContestantInput,
+  ContestantScoreSummary,
   DashboardStats,
   ImportReport,
   Paginated,
@@ -21,6 +22,9 @@ import type {
   ResultStatusInput,
   ResultUpdateInput,
   ScoreAdjustment,
+  ScoreChangeKind,
+  ScoreChangeLog,
+  SetTotalInput,
 } from '../types';
 
 export const contestantApi = {
@@ -78,10 +82,22 @@ export const adjustmentApi = {
     http.get<{ items: ScoreAdjustment[] }>(
       `/adjustments${buildQuery(contestantId === undefined ? {} : { contestantId })}`,
     ),
+  score: (contestantId: number) =>
+    http.get<ContestantScoreSummary>(`/adjustments/contestant/${contestantId}/score`),
   create: (input: AdjustmentInput) => http.post<ScoreAdjustment>('/adjustments', input),
+  setTotal: (input: SetTotalInput) =>
+    http.post<{ adjustment: ScoreAdjustment; previousTotal: number; total: number }>(
+      '/adjustments/set-total',
+      input,
+    ),
   update: (id: number, input: AdjustmentUpdateInput) =>
     http.put<ScoreAdjustment>(`/adjustments/${id}`, input),
   remove: (id: number) => http.delete<void>(`/adjustments/${id}`),
+};
+
+export const changeLogApi = {
+  list: (params: { search?: string; kind?: ScoreChangeKind; limit?: number } = {}) =>
+    http.get<{ items: ScoreChangeLog[] }>(`/change-logs${buildQuery(params)}`),
 };
 
 export const integrationApi = {

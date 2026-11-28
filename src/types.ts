@@ -266,3 +266,37 @@ export interface AdjustmentUpdateInput {
   tag: string;
   reason: string;
 }
+
+/** 直接设置选手当前总分 */
+export interface SetTotalInput {
+  contestantId: number;
+  points: number;
+  tag: string;
+  reason: string;
+}
+
+export interface ContestantScoreSummary {
+  contestantId: number;
+  contestantName: string;
+  contestPoints: number;
+  adjustment: number;
+  total: number;
+}
+
+export type ScoreChangeKind = 'contest' | 'adjustment' | 'total';
+
+/** 分数变动历史 */
+export interface ScoreChangeLog {
+  id: number;
+  contestantId: number;
+  contestantName: string;
+  contestId: number | null;
+  contestName: string | null;
+  kind: ScoreChangeKind;
+  oldPoints: number;
+  newPoints: number;
+  delta: number;
+  tag: string | null;
+  reason: string | null;
+  createdAt: string;
+}

@@ -1,12 +1,19 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Loader2, Search } from 'lucide-react';
+import { toast } from 'sonner';
 
-import { contestApi, rankingApi } from '../api';
+import { changeLogApi, contestApi, rankingApi } from '../api';
 import { toErrorMessage } from '../api/http';
 import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
-import type { Contest, ContestantContestEntry, RankingEntry } from '../types';
-import { initials, resultStatusText } from '../utils/format';
+import type {
+  Contest,
+  ContestantContestEntry,
+  RankingEntry,
+  ScoreChangeKind,
+  ScoreChangeLog,
+} from '../types';
+import { formatDateTime, initials, resultStatusText } from '../utils/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,6 +40,13 @@ import { cn } from '@/lib/utils';
 
 type Selection = 'overall' | number;
 type TypeFilter = 'all' | number | 'none';
+type LogKindFilter = 'all' | ScoreChangeKind;
+
+const LOG_KIND_LABELS: Record<ScoreChangeKind, string> = {
+  contest: '比赛改分',
+  adjustment: '积分调整',
+  total: '设置总分',
+};
 
 export function RankingPage() {
   const [contests, setContests] = useState<Contest[]>([]);
@@ -47,6 +61,33 @@ export function RankingPage() {
   const [details, setDetails] = useState<Record<number, ContestantContestEntry[]>>({});
   const [detailLoadingId, setDetailLoadingId] = useState<number | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [logs, setLogs] = useState<ScoreChangeLog[]>([]);
+  const [logLoading, setLogLoading] = useState(true);
+  const [logKeyword, setLogKeyword] = useState('');
+  const [logKind, setLogKind] = useState<LogKindFilter>('all');
+
+  const loadLogs = useCallback(async (silent = false) => {
+    if (!silent) setLogLoading(true);
+    try {
+      const data = await changeLogApi.list({
+        search: logKeyword.trim() || undefined,
+        kind: logKind === 'all' ? undefined : logKind,
+        limit: 100,
+      });
+      setLogs(data.items);
+    } catch (err) {
+      if (!silent) toast.error(toErrorMessage(err));
+    } finally {
+      setLogLoading(false);
+    }
+  }, [logKeyword, logKind]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadLogs();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [loadLogs]);
 
   useEffect(() => {
     contestApi
@@ -97,6 +138,7 @@ export function RankingPage() {
   useLiveData(() => {
     void refreshContests();
     void loadRanking(selection, typeFilter, true);
+    void loadLogs(true);
   });
 
   useEffect(() => {
@@ -550,6 +592,135 @@ export function RankingPage() {
                         </TableRow>
                       ) : null}
                     </Fragment>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </Card>
+
+      <Card className="gap-4 py-5">
+        <CardContent className="flex flex-wrap items-end justify-between gap-3 px-5">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold">分数变动记录</h2>
+            <p className="text-muted-foreground text-xs">
+              比赛改分、积分调整与直接设置总分的操作都会留痕，可按选手、比赛或标签查询。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+              <Input
+                type="search"
+                placeholder="搜索选手 / 比赛 / 标签"
+                className="h-8 w-[200px] pl-8"
+                value={logKeyword}
+                onChange={(event) => setLogKeyword(event.target.value)}
+              />
+            </div>
+            <Select
+              value={logKind}
+              onValueChange={(value) => setLogKind(value as LogKindFilter)}
+            >
+              <SelectTrigger className="h-8 w-[130px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部类型</SelectItem>
+                <SelectItem value="contest">比赛改分</SelectItem>
+                <SelectItem value="adjustment">积分调整</SelectItem>
+                <SelectItem value="total">设置总分</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              disabled={logLoading}
+              onClick={() => void loadLogs()}
+            >
+              {logLoading ? <Loader2 className="animate-spin" /> : null}
+              刷新
+            </Button>
+          </div>
+        </CardContent>
+
+        <div className="overflow-x-auto border-t">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[150px] pl-5">时间</TableHead>
+                <TableHead className="w-[140px]">选手</TableHead>
+                <TableHead className="w-[100px]">类型</TableHead>
+                <TableHead className="w-[200px]">变动</TableHead>
+                <TableHead className="w-[110px]">标签</TableHead>
+                <TableHead className="pr-5">理由</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {logLoading && logs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-muted-foreground h-24 text-center">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="size-4 animate-spin" />
+                      正在加载变动记录…
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ) : logs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-muted-foreground h-24 text-center">
+                    暂无分数变动记录。
+                  </TableCell>
+                </TableRow>
+              ) : (
+                logs.map((log) => {
+                  const target =
+                    log.kind === 'contest' ? (log.contestName ?? '该场比赛') : '总分';
+                  return (
+                    <TableRow key={log.id}>
+                      <TableCell className="text-muted-foreground pl-5 text-xs tabular-nums">
+                        {formatDateTime(log.createdAt)}
+                      </TableCell>
+                      <TableCell className="font-medium">{log.contestantName}</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="text-[11px]">
+                          {LOG_KIND_LABELS[log.kind]}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-muted-foreground">{target}</span>
+                          <span className="tabular-nums">
+                            {log.oldPoints} → {log.newPoints}
+                          </span>
+                          <span
+                            className={cn(
+                              'font-semibold tabular-nums',
+                              log.delta > 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400',
+                            )}
+                          >
+                            {log.delta > 0 ? `+${log.delta}` : log.delta}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {log.tag ? (
+                          <Badge variant="outline" className="text-[11px]">
+                            {log.tag}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground pr-5 text-xs">
+                        {log.reason ?? '—'}
+                      </TableCell>
+                    </TableRow>
                   );
                 })
               )}
