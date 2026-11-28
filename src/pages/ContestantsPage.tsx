@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Loader2, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Calculator, Loader2, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { contestantApi } from '../api';
+import { contestantApi, rankingApi } from '../api';
 import { toErrorMessage } from '../api/http';
+import { ContestantScoreDialog } from '../components/ContestantScoreDialog';
 import { Pagination } from '../components/Pagination';
 import { PageHeader } from '../components/page-header';
 import { useLiveData } from '../hooks/useLiveData';
@@ -68,6 +69,9 @@ export function ContestantsPage() {
   const [pendingDelete, setPendingDelete] = useState<Contestant | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [scoreTarget, setScoreTarget] = useState<Contestant | null>(null);
+  const [scores, setScores] = useState<Record<number, number>>({});
+
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchText, setBatchText] = useState('');
   const [batchError, setBatchError] = useState<string | null>(null);
@@ -107,8 +111,25 @@ export function ContestantsPage() {
     void load();
   }, [load]);
 
+  /** 加载总榜分数，用于在选手列表展示与改分 */
+  const loadScores = useCallback(async () => {
+    try {
+      const result = await rankingApi.overall();
+      setScores(
+        Object.fromEntries(result.items.map((entry) => [entry.contestantId, entry.solved])),
+      );
+    } catch {
+      // 分数加载失败不影响选手名单管理
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadScores();
+  }, [loadScores]);
+
   useLiveData(() => {
     void load(true);
+    void loadScores();
   });
 
   const openCreate = () => {
@@ -217,7 +238,7 @@ export function ContestantsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="选手管理"
-        description="维护参赛选手名单。选手在不同比赛中可以使用不同别名，别名在比赛与成绩中单独填写。"
+        description="维护参赛选手名单与当前分数。选手在不同比赛中可以使用不同别名，别名在比赛与成绩中单独填写；改分需填写标签与理由，并会写入分数变动记录。"
       >
         <Button type="button" variant="outline" onClick={openBatch}>
           <Upload />
@@ -251,13 +272,14 @@ export function ContestantsPage() {
                 <TableHead className="pl-5">选手</TableHead>
                 <TableHead>Codeforces</TableHead>
                 <TableHead>AtCoder</TableHead>
+                <TableHead className="w-[100px] text-right">当前分数</TableHead>
                 <TableHead className="pr-5 text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                  <TableCell colSpan={5} className="text-muted-foreground h-32 text-center">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="size-4 animate-spin" />
                       正在加载选手数据…
@@ -266,7 +288,7 @@ export function ContestantsPage() {
                 </TableRow>
               ) : data.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                  <TableCell colSpan={5} className="text-muted-foreground h-32 text-center">
                     暂无选手，点击右上角「新增选手」开始录入。
                   </TableCell>
                 </TableRow>
@@ -287,8 +309,20 @@ export function ContestantsPage() {
                     <TableCell className="text-muted-foreground font-mono text-xs">
                       {contestant.atcoderHandle ?? '—'}
                     </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {scores[contestant.id] ?? '—'}
+                    </TableCell>
                     <TableCell className="pr-5 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setScoreTarget(contestant)}
+                        >
+                          <Calculator />
+                          改分
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -442,6 +476,15 @@ export function ContestantsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ContestantScoreDialog
+        contestant={scoreTarget}
+        onClose={() => setScoreTarget(null)}
+        onChanged={() => {
+          void load(true);
+          void loadScores();
+        }}
+      />
 
       <AlertDialog
         open={Boolean(pendingDelete)}
