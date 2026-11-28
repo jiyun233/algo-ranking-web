@@ -121,7 +121,12 @@ export interface ContestInput {
   participants?: ContestParticipantInput[];
 }
 
-export type ImportMatchReason = 'ok' | 'not_found' | 'no_submission';
+export type ImportMatchReason =
+  | 'ok'
+  | 'unranked'
+  | 'not_found'
+  | 'no_submission'
+  | 'invalid_handle';
 
 export interface ImportMatchEntry {
   contestantId: number;

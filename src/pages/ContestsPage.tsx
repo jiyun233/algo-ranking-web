@@ -79,13 +79,44 @@ function createDefaultForm(): ContestFormState {
 
 const REASON_LABEL: Record<ImportMatchEntry['reason'], string> = {
   ok: '已匹配',
-  not_found: '未正式参赛',
+  unranked: '榜单外计分',
+  not_found: '未参赛',
   no_submission: '无有效提交',
+  invalid_handle: '账号不存在',
 };
 
+function listNames(entries: ImportMatchEntry[]): string {
+  const shown = entries
+    .slice(0, 5)
+    .map((entry) => `${entry.name}（${entry.handle}）`)
+    .join('、');
+  return entries.length > 5 ? `${shown} 等 ${entries.length} 人` : shown;
+}
+
+/** 导入后按原因分别提示，避免只笼统说「未出现」 */
+function notifyImportIssues(report: CodeforcesImportReport): void {
+  const invalid = report.entries.filter((entry) => entry.reason === 'invalid_handle');
+  const absent = report.entries.filter((entry) => entry.reason === 'not_found');
+  const meaningless = report.entries.filter((entry) => entry.reason === 'no_submission');
+
+  if (invalid.length > 0) {
+    toast.error(`以下 Codeforces 账号不存在，请核对拼写：${listNames(invalid)}`);
+  }
+  if (absent.length > 0) {
+    toast.warning(`以下选手没有参加这场比赛：${listNames(absent)}`);
+  }
+  if (meaningless.length > 0) {
+    toast.warning(`以下选手只有无效提交，未计入加分：${listNames(meaningless)}`);
+  }
+}
+
 function ImportPreview({ report }: { report: CodeforcesImportReport }) {
-  const problems = report.entries.filter((entry) => entry.reason !== 'ok');
-  const matched = report.entries.filter((entry) => entry.reason === 'ok');
+  const problems = report.entries.filter(
+    (entry) => entry.reason !== 'ok' && entry.reason !== 'unranked',
+  );
+  const matched = report.entries.filter(
+    (entry) => entry.reason === 'ok' || entry.reason === 'unranked',
+  );
   const rows = [...problems, ...matched];
 
   return (
@@ -123,14 +154,24 @@ function ImportPreview({ report }: { report: CodeforcesImportReport }) {
                   </TableCell>
                   <TableCell>
                     <Badge
-                      variant={entry.reason === 'ok' ? 'default' : 'outline'}
-                      className={entry.reason === 'ok' ? undefined : 'text-muted-foreground'}
+                      variant={
+                        entry.reason === 'ok'
+                          ? 'default'
+                          : entry.reason === 'unranked'
+                            ? 'secondary'
+                            : 'outline'
+                      }
+                      className={
+                        entry.reason === 'ok' || entry.reason === 'unranked'
+                          ? undefined
+                          : 'text-muted-foreground'
+                      }
                     >
                       {REASON_LABEL[entry.reason]}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {entry.reason === 'ok' ? entry.acCount : '—'}
+                    {entry.valid ? entry.acCount : '—'}
                   </TableCell>
                   <TableCell className="pr-3 text-right tabular-nums">
                     {entry.rank ?? '—'}
@@ -143,7 +184,7 @@ function ImportPreview({ report }: { report: CodeforcesImportReport }) {
       )}
 
       <p className="text-muted-foreground text-xs">
-        加分按官方排名计算：有效参赛 n 人时，最高加 n 分，同排名同分并跳号，最低 1 分。
+        加分按官方排名计算：有效参赛 n 人时，最高加 n 分，同排名同分并跳号，最低 1 分；若某选手排名超出 Codeforces 接口返回范围，会按其提交记录（过题数、罚时）排在其他选手之后计分。
       </p>
     </div>
   );
@@ -324,19 +365,10 @@ export function ContestsPage() {
       } else {
         const result = await contestApi.create(payload);
         if (result.report) {
-          const matched = result.report.entries.filter((entry) => entry.reason === 'ok').length;
           toast.success(
-            `已导入「${result.contest.name}」：${matched} 位选手计入加分（正式参赛 ${result.report.officialCount} 人）`,
+            `已导入「${result.contest.name}」：${result.report.scoredCount} 位选手计入加分（正式参赛 ${result.report.officialCount} 人）`,
           );
-          const missing = result.report.entries.filter((entry) => entry.reason === 'not_found');
-          if (missing.length > 0) {
-            toast.warning(
-              `${missing.length} 位选手未出现在该场比赛中：${missing
-                .slice(0, 5)
-                .map((entry) => entry.name)
-                .join('、')}${missing.length > 5 ? ' 等' : ''}`,
-            );
-          }
+          notifyImportIssues(result.report);
         } else {
           toast.success(`比赛「${result.contest.name}」已创建，请为其添加参赛选手`);
         }
@@ -359,17 +391,8 @@ export function ContestsPage() {
     setSyncingId(contest.id);
     try {
       const report = await contestApi.sync(contest.id);
-      const matched = report.entries.filter((entry) => entry.reason === 'ok').length;
-      toast.success(`「${contest.name}」已同步：${matched} 位选手计入加分`);
-      const missing = report.entries.filter((entry) => entry.reason === 'not_found');
-      if (missing.length > 0) {
-        toast.warning(
-          `${missing.length} 位选手未出现在该场比赛中：${missing
-            .slice(0, 5)
-            .map((entry) => entry.name)
-            .join('、')}${missing.length > 5 ? ' 等' : ''}`,
-        );
-      }
+      toast.success(`「${contest.name}」已同步：${report.scoredCount} 位选手计入加分`);
+      notifyImportIssues(report);
       await load(true);
     } catch (error) {
       toast.error(toErrorMessage(error));
