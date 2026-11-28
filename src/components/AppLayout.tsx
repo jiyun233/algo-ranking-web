@@ -24,6 +24,11 @@ const ADMIN_NAV = [
   { to: '/admin/scores', label: '加分管理', end: false },
 ];
 
+const PUBLIC_NAV = [
+  { to: '/', label: '排行榜', end: true },
+  { to: '/details', label: '比赛明细', end: false },
+];
+
 interface AppLayoutProps {
   children: ReactNode;
   mode?: 'public' | 'admin';
@@ -102,7 +107,26 @@ export function AppLayout({ children, mode = 'public' }: AppLayoutProps) {
                   );
                 })}
               </nav>
-            ) : null}
+            ) : (
+              <nav className="flex flex-wrap items-center gap-1">
+                {PUBLIC_NAV.map((item) => {
+                  const active = item.end ? pathname === item.to : pathname.startsWith(item.to);
+                  return (
+                    <Button
+                      key={item.to}
+                      asChild
+                      size="sm"
+                      variant={active ? 'secondary' : 'ghost'}
+                      className={cn(!active && 'text-muted-foreground')}
+                    >
+                      <NavLink to={item.to} end={item.end}>
+                        {item.label}
+                      </NavLink>
+                    </Button>
+                  );
+                })}
+              </nav>
+            )}
 
             <ThemeToggle />
 

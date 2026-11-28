@@ -1,9 +1,9 @@
 import { buildQuery, clientId, http } from './http';
 import type {
   BulkResultItemInput,
-  CodeforcesImportReport,
   Contest,
   ContestCreateResult,
+  ContestDetail,
   ContestInput,
   ContestResult,
   ContestType,
@@ -12,6 +12,7 @@ import type {
   ContestantContestEntry,
   ContestantInput,
   DashboardStats,
+  ImportReport,
   Paginated,
   RankingEntry,
   ResultInput,
@@ -44,7 +45,15 @@ export const contestApi = {
   create: (input: ContestInput) => http.post<ContestCreateResult>('/contests', input),
   update: (id: number, input: ContestInput) => http.put<Contest>(`/contests/${id}`, input),
   remove: (id: number) => http.delete<void>(`/contests/${id}`),
-  sync: (id: number) => http.post<CodeforcesImportReport>(`/contests/${id}/sync`, {}),
+  sync: (id: number) => http.post<ImportReport>(`/contests/${id}/sync`, {}),
+  detail: (id: number) => http.get<ContestDetail>(`/contests/${id}/detail`),
+  saveProblems: (id: number, labels: string[]) =>
+    http.put<ContestDetail>(`/contests/${id}/problems`, { labels }),
+  saveProblemResult: (
+    contestId: number,
+    resultId: number,
+    items: { label: string; solved: boolean; attempts: number; timeSeconds?: number | null }[],
+  ) => http.put<ContestDetail>(`/contests/${contestId}/results/${resultId}/problems`, { items }),
   results: (contestId: number) =>
     http.get<{ items: ContestResult[] }>(`/contests/${contestId}/results`),
   saveResult: (contestId: number, input: ResultInput) =>
@@ -57,10 +66,10 @@ export const contestApi = {
     http.delete<void>(`/contests/${contestId}/results/${resultId}`),
 };
 
-export const codeforcesApi = {
-  preview: (contestId: number) =>
-    http.get<CodeforcesImportReport>(
-      `/integrations/codeforces/preview${buildQuery({ contestId })}`,
+export const integrationApi = {
+  preview: (platform: 'codeforces' | 'atcoder', contestId: string) =>
+    http.get<ImportReport>(
+      `/integrations/${platform}/preview${buildQuery({ contestId })}`,
     ),
 };
 

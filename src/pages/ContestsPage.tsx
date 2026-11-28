@@ -45,20 +45,20 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-import { codeforcesApi, contestApi, contestTypeApi } from '../api';
+import { integrationApi, contestApi, contestTypeApi } from '../api';
 import { toErrorMessage } from '../api/http';
 import { ContestTypesPanel } from '../components/ContestTypesPanel';
 import { PageHeader } from '../components/page-header';
 import { Pagination } from '../components/Pagination';
 import { useLiveData } from '../hooks/useLiveData';
 import type {
-  CodeforcesImportReport,
   Contest,
   ContestInput,
   ContestParticipantInput,
   ContestPlatform,
   ContestType,
   ImportMatchEntry,
+  ImportReport,
   Paginated,
 } from '../types';
 import { formatDateTime } from '../utils/format';
@@ -94,7 +94,7 @@ function listNames(entries: ImportMatchEntry[]): string {
 }
 
 /** 导入后按原因分别提示，避免只笼统说「未出现」 */
-function notifyImportIssues(report: CodeforcesImportReport): void {
+function notifyImportIssues(report: ImportReport): void {
   const invalid = report.entries.filter((entry) => entry.reason === 'invalid_handle');
   const absent = report.entries.filter((entry) => entry.reason === 'not_found');
   const meaningless = report.entries.filter((entry) => entry.reason === 'no_submission');
@@ -110,7 +110,7 @@ function notifyImportIssues(report: CodeforcesImportReport): void {
   }
 }
 
-function ImportPreview({ report }: { report: CodeforcesImportReport }) {
+function ImportPreview({ report }: { report: ImportReport }) {
   const problems = report.entries.filter(
     (entry) => entry.reason !== 'ok' && entry.reason !== 'unranked',
   );
@@ -124,8 +124,9 @@ function ImportPreview({ report }: { report: CodeforcesImportReport }) {
       <div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
         <span className="font-medium">{report.contestName}</span>
         <span className="text-muted-foreground">
-          正式参赛 {report.officialCount} 人 · 匹配 {report.matchedCount} 人 · 计入加分{' '}
-          {report.scoredCount} 人
+          {report.officialCount === null
+            ? `匹配 ${report.matchedCount} 人 · 计入加分 ${report.scoredCount} 人`
+            : `正式参赛 ${report.officialCount} 人 · 匹配 ${report.matchedCount} 人 · 计入加分 ${report.scoredCount} 人`}
         </span>
       </div>
 
@@ -213,7 +214,7 @@ export function ContestsPage() {
   const [saving, setSaving] = useState(false);
   const [preservedParticipants, setPreservedParticipants] = useState<ContestParticipantInput[]>([]);
 
-  const [preview, setPreview] = useState<CodeforcesImportReport | null>(null);
+  const [preview, setPreview] = useState<ImportReport | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
@@ -319,15 +320,17 @@ export function ContestsPage() {
   };
 
   const handlePreview = async () => {
-    const contestId = Number(form.externalId);
-    if (!Number.isInteger(contestId) || contestId <= 0) {
-      setPreviewError('请填写正确的 Codeforces 比赛 ID');
+    const externalId = form.externalId.trim();
+    if (!externalId) {
+      setPreviewError('请填写比赛 ID');
       return;
     }
     setPreviewLoading(true);
     setPreviewError(null);
     try {
-      setPreview(await codeforcesApi.preview(contestId));
+      setPreview(
+        await integrationApi.preview(form.platform === 'atcoder' ? 'atcoder' : 'codeforces', externalId),
+      );
     } catch (error) {
       setPreview(null);
       setPreviewError(toErrorMessage(error));
@@ -338,13 +341,15 @@ export function ContestsPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const isImport = !editing && form.platform === 'codeforces';
+    const isImport = !editing && form.platform !== 'manual';
     if (!isImport && !form.name.trim()) {
       setFormError('比赛名称不能为空');
       return;
     }
     if (isImport && !form.externalId.trim()) {
-      setFormError('请填写 Codeforces 比赛 ID');
+      setFormError(
+        form.platform === 'atcoder' ? '请填写 AtCoder 比赛 ID（例如 abc300）' : '请填写 Codeforces 比赛 ID',
+      );
       return;
     }
 
@@ -366,7 +371,7 @@ export function ContestsPage() {
         const result = await contestApi.create(payload);
         if (result.report) {
           toast.success(
-            `已导入「${result.contest.name}」：${result.report.scoredCount} 位选手计入加分（正式参赛 ${result.report.officialCount} 人）`,
+            `已导入「${result.contest.name}」：${result.report.scoredCount} 位选手计入加分`,
           );
           notifyImportIssues(result.report);
         } else {
@@ -416,7 +421,7 @@ export function ContestsPage() {
     }
   };
 
-  const isImportMode = !editing && form.platform === 'codeforces';
+  const isImportMode = !editing && form.platform !== 'manual';
 
   return (
     <div className="flex flex-col gap-6">
@@ -530,10 +535,11 @@ export function ContestsPage() {
                         </TableCell>
                         <TableCell className="font-medium">{contest.name}</TableCell>
                         <TableCell>
-                          {contest.platform === 'codeforces' ? (
+                          {contest.platform !== 'manual' ? (
                             <div className="flex flex-col gap-1">
                               <Badge variant="outline" className="w-fit font-mono text-[11px]">
-                                Codeforces #{contest.externalId}
+                                {contest.platform === 'atcoder' ? 'AtCoder' : 'Codeforces'} #
+                                {contest.externalId}
                               </Badge>
                               <span className="text-muted-foreground text-[11px]">
                                 同步于 {formatDateTime(contest.lastSyncedAt)}
@@ -548,7 +554,7 @@ export function ContestsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
-                            {contest.platform === 'codeforces' ? (
+                            {contest.platform !== 'manual' ? (
                               <Button
                                 type="button"
                                 variant="secondary"
@@ -649,6 +655,7 @@ export function ContestsPage() {
                   <SelectContent>
                     <SelectItem value="manual">手动录入</SelectItem>
                     <SelectItem value="codeforces">Codeforces 导入</SelectItem>
+                    <SelectItem value="atcoder">AtCoder 导入</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -694,13 +701,15 @@ export function ContestsPage() {
             {isImportMode ? (
               <div className="grid gap-3">
                 <div className="grid gap-2">
-                  <Label htmlFor="contest-external-id">Codeforces 比赛 ID</Label>
+                  <Label htmlFor="contest-external-id">
+                    {form.platform === 'atcoder' ? 'AtCoder 比赛 ID' : 'Codeforces 比赛 ID'}
+                  </Label>
                   <div className="flex gap-2">
                     <Input
                       id="contest-external-id"
                       value={form.externalId}
-                      inputMode="numeric"
-                      placeholder="例如 1900"
+                      inputMode={form.platform === 'atcoder' ? 'text' : 'numeric'}
+                      placeholder={form.platform === 'atcoder' ? '例如 abc300' : '例如 1900'}
                       className="font-mono"
                       onChange={(event) => {
                         setForm({ ...form, externalId: event.target.value });
@@ -718,7 +727,9 @@ export function ContestsPage() {
                     </Button>
                   </div>
                   <p className="text-muted-foreground text-xs">
-                    填写比赛 ID（如 1900）后点击「预览匹配」，确认选手匹配情况再保存。
+                    {form.platform === 'atcoder'
+                      ? 'AtCoder 比赛 ID 形如 abc300；成绩来自 AtCoder Problems 公开数据，按选手提交统计。'
+                      : '填写比赛 ID（如 1900）后点击「预览匹配」，确认选手匹配情况再保存。'}
                   </p>
                 </div>
 

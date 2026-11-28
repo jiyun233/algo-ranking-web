@@ -1,4 +1,4 @@
-export type ContestPlatform = 'manual' | 'codeforces';
+export type ContestPlatform = 'manual' | 'codeforces' | 'atcoder';
 export type ResultSource = 'manual' | 'import';
 
 export interface Contestant {
@@ -128,31 +128,72 @@ export type ImportMatchReason =
   | 'no_submission'
   | 'invalid_handle';
 
+export interface ImportProblemResult {
+  label: string;
+  solved: boolean;
+  attempts: number;
+  timeSeconds: number | null;
+}
+
 export interface ImportMatchEntry {
   contestantId: number;
   name: string;
   handle: string;
-  cfHandle: string | null;
+  platformHandle: string | null;
   participantType: string | null;
   rank: number | null;
   acCount: number;
   penalty: number;
   valid: boolean;
   reason: ImportMatchReason;
+  problems: ImportProblemResult[];
 }
 
-export interface CodeforcesImportReport {
-  contestId: number;
+export interface ImportReport {
+  platform: ContestPlatform;
+  externalId: string;
   contestName: string;
-  officialCount: number;
+  officialCount: number | null;
   matchedCount: number;
   scoredCount: number;
   entries: ImportMatchEntry[];
 }
 
+export interface ContestDetailProblem {
+  label: string;
+  name: string | null;
+  maxPoints: number | null;
+  sortOrder: number;
+}
+
+export interface ContestDetailCell {
+  label: string;
+  solved: boolean;
+  attempts: number;
+  timeSeconds: number | null;
+}
+
+export interface ContestDetailRow {
+  resultId: number;
+  contestantId: number;
+  name: string;
+  acCount: number;
+  penalty: number;
+  solved: number;
+  externalRank: number | null;
+  source: ResultSource;
+  cells: ContestDetailCell[];
+}
+
+export interface ContestDetail {
+  contest: Contest;
+  problems: ContestDetailProblem[];
+  rows: ContestDetailRow[];
+}
+
 export interface ContestCreateResult {
   contest: Contest;
-  report: CodeforcesImportReport | null;
+  report: ImportReport | null;
 }
 
 export interface ResultInput {

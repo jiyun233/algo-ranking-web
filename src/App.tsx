@@ -6,6 +6,7 @@ import { Toaster } from './components/ui/sonner';
 import { ContestsPage } from './pages/ContestsPage';
 import { ContestantsPage } from './pages/ContestantsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DetailsPage } from './pages/DetailsPage';
 import { RankingPage } from './pages/RankingPage';
 import { ScoresPage } from './pages/ScoresPage';
 
@@ -26,6 +27,14 @@ export function App() {
           element={
             <AppLayout mode="public">
               <RankingPage />
+            </AppLayout>
+          }
+        />
+        <Route
+          path="/details"
+          element={
+            <AppLayout mode="public">
+              <DetailsPage />
             </AppLayout>
           }
         />
