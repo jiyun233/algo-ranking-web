@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': {
           /** 默认对接远端后端，需要本地联调时用 VITE_PROXY_TARGET 覆盖 */
-          target: env.VITE_PROXY_TARGET || 'http://server.moeneko.cc:8484',
+          target: env.VITE_PROXY_TARGET || 'https://algo-api.moeneko.cc',
           changeOrigin: true,
         },
       },
