@@ -341,6 +341,12 @@ export function RankingPage() {
               <TableRow>
                 <TableHead className="w-[90px] pl-5">排名</TableHead>
                 <TableHead>选手</TableHead>
+                {mode === 'contest' ? (
+                  <TableHead className="text-right">过题</TableHead>
+                ) : null}
+                {mode === 'contest' ? (
+                  <TableHead className="text-right">罚时</TableHead>
+                ) : null}
                 <TableHead className="text-right">加了多少分</TableHead>
                 <TableHead className="w-[56px] pr-5 text-right">明细</TableHead>
               </TableRow>
@@ -348,7 +354,10 @@ export function RankingPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                  <TableCell
+                    colSpan={mode === 'contest' ? 6 : 4}
+                    className="text-muted-foreground h-32 text-center"
+                  >
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="size-4 animate-spin" />
                       正在加载排名数据…
@@ -357,7 +366,10 @@ export function RankingPage() {
                 </TableRow>
               ) : filteredEntries.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                  <TableCell
+                    colSpan={mode === 'contest' ? 6 : 4}
+                    className="text-muted-foreground h-32 text-center"
+                  >
                     {emptyHint}
                   </TableCell>
                 </TableRow>
@@ -399,6 +411,16 @@ export function RankingPage() {
                             </div>
                           </div>
                         </TableCell>
+                        {mode === 'contest' ? (
+                          <TableCell className="text-muted-foreground text-right tabular-nums">
+                            {entry.acCount}
+                          </TableCell>
+                        ) : null}
+                        {mode === 'contest' ? (
+                          <TableCell className="text-muted-foreground text-right tabular-nums">
+                            {entry.penalty}
+                          </TableCell>
+                        ) : null}
                         <TableCell className="text-right font-semibold tabular-nums">
                           {entry.solved}
                         </TableCell>
@@ -421,7 +443,10 @@ export function RankingPage() {
 
                       {expanded ? (
                         <TableRow className="bg-muted/30 hover:bg-muted/30">
-                          <TableCell colSpan={4} className="px-5 py-4">
+                          <TableCell
+                            colSpan={mode === 'contest' ? 6 : 4}
+                            className="px-5 py-4"
+                          >
                             {detailError ? (
                               <Alert variant="destructive">
                                 <AlertDescription className="flex items-center justify-between gap-3">

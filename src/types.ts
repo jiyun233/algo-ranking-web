@@ -1,6 +1,11 @@
+export type ContestPlatform = 'manual' | 'codeforces';
+export type ResultSource = 'manual' | 'import';
+
 export interface Contestant {
   id: number;
   name: string;
+  cfHandle: string | null;
+  atcoderHandle: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -8,6 +13,7 @@ export interface Contestant {
 export interface ContestType {
   id: number;
   name: string;
+  platform: ContestPlatform;
   contestCount: number;
   createdAt: string;
   updatedAt: string;
@@ -23,6 +29,9 @@ export interface Contest {
   name: string;
   typeId: number | null;
   typeName: string | null;
+  platform: ContestPlatform;
+  externalId: string | null;
+  lastSyncedAt: string | null;
   contestantIds: number[];
   participants: ContestParticipant[];
   participantCount: number;
@@ -44,6 +53,10 @@ export interface ContestResult {
   alias: string | null;
   displayName: string;
   solved: number;
+  acCount: number;
+  penalty: number;
+  externalRank: number | null;
+  source: ResultSource;
 }
 
 export interface RankingEntry {
@@ -52,6 +65,8 @@ export interface RankingEntry {
   name: string;
   originName: string;
   solved: number;
+  acCount: number;
+  penalty: number;
 }
 
 export interface ContestantContestEntry {
@@ -61,6 +76,8 @@ export interface ContestantContestEntry {
   contestantName: string;
   alias: string | null;
   solved: number;
+  acCount: number;
+  penalty: number;
 }
 
 export interface RecentContest {
@@ -88,6 +105,8 @@ export interface Paginated<T> {
 
 export interface ContestantInput {
   name: string;
+  cfHandle?: string | null;
+  atcoderHandle?: string | null;
 }
 
 export interface ContestTypeInput {
@@ -95,9 +114,40 @@ export interface ContestTypeInput {
 }
 
 export interface ContestInput {
-  name: string;
+  name?: string;
   typeId: number | null;
-  participants: ContestParticipantInput[];
+  platform?: ContestPlatform;
+  externalId?: string | null;
+  participants?: ContestParticipantInput[];
+}
+
+export type ImportMatchReason = 'ok' | 'not_found' | 'no_submission';
+
+export interface ImportMatchEntry {
+  contestantId: number;
+  name: string;
+  handle: string;
+  cfHandle: string | null;
+  participantType: string | null;
+  rank: number | null;
+  acCount: number;
+  penalty: number;
+  valid: boolean;
+  reason: ImportMatchReason;
+}
+
+export interface CodeforcesImportReport {
+  contestId: number;
+  contestName: string;
+  officialCount: number;
+  matchedCount: number;
+  scoredCount: number;
+  entries: ImportMatchEntry[];
+}
+
+export interface ContestCreateResult {
+  contest: Contest;
+  report: CodeforcesImportReport | null;
 }
 
 export interface ResultInput {

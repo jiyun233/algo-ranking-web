@@ -52,7 +52,7 @@ function isSolvedValid(draft: DraftRow | undefined): boolean {
   const raw = draft?.solved.trim() ?? '';
   if (raw === '') return true;
   const value = Number(raw);
-  return Number.isInteger(value) && value >= 0 && value <= 100;
+  return Number.isInteger(value) && value >= 0 && value <= 10000;
 }
 
 function solvedValue(draft: DraftRow | undefined, fallback: number): number {
@@ -248,7 +248,7 @@ export function ScoresPage() {
   const handleSave = async () => {
     if (selectedId === null) return;
     if (summary.invalid > 0) {
-      toast.error(`有 ${summary.invalid} 位选手的加分不是 0-100 的整数，请修正后再保存`);
+      toast.error(`有 ${summary.invalid} 位选手的加分不是 0-10000 的整数，请修正后再保存`);
       return;
     }
     if (dirtyResults.length === 0) {
@@ -384,6 +384,11 @@ export function ScoresPage() {
                           未分类
                         </Badge>
                       )}
+                      {selectedContest.platform === 'codeforces' ? (
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          Codeforces #{selectedContest.externalId}
+                        </Badge>
+                      ) : null}
                       <span className="text-muted-foreground text-xs">
                         共 {summary.count} 位选手
                       </span>
@@ -461,14 +466,16 @@ export function ScoresPage() {
                     <TableRow>
                       <TableHead className="w-[52px] pl-5">#</TableHead>
                       <TableHead>选手</TableHead>
-                      <TableHead className="w-[220px]">本场别名</TableHead>
-                      <TableHead className="w-[120px] pr-5 text-right">加分</TableHead>
+                      <TableHead className="w-[180px]">本场别名</TableHead>
+                      <TableHead className="w-[80px] text-right">过题</TableHead>
+                      <TableHead className="w-[90px] text-right">罚时</TableHead>
+                      <TableHead className="w-[110px] pr-5 text-right">加分</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {loadingResults ? (
                       <TableRow>
-                        <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                        <TableCell colSpan={6} className="text-muted-foreground h-32 text-center">
                           <span className="inline-flex items-center gap-2">
                             <Loader2 className="size-4 animate-spin" />
                             正在加载成绩…
@@ -477,7 +484,7 @@ export function ScoresPage() {
                       </TableRow>
                     ) : visibleResults.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={4} className="text-muted-foreground h-32 text-center">
+                        <TableCell colSpan={6} className="text-muted-foreground h-32 text-center">
                           {results.length === 0
                             ? '该比赛还没有参赛选手，请到「比赛管理」使用「参赛选手」按钮添加。'
                             : '没有符合条件的选手。'}
@@ -496,7 +503,14 @@ export function ScoresPage() {
                               {index + 1}
                             </TableCell>
                             <TableCell>
-                              <div className="font-medium">{result.contestantName}</div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium">{result.contestantName}</span>
+                                {result.source === 'import' ? (
+                                  <Badge variant="outline" className="text-[10px]">
+                                    Codeforces
+                                  </Badge>
+                                ) : null}
+                              </div>
                               {result.alias ? (
                                 <div className="text-muted-foreground text-xs">
                                   排行榜显示「{result.alias}」
@@ -518,6 +532,12 @@ export function ScoresPage() {
                                   }
                                 }}
                               />
+                            </TableCell>
+                            <TableCell className="text-muted-foreground text-right tabular-nums">
+                              {result.source === 'import' ? result.acCount : '—'}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground text-right tabular-nums">
+                              {result.source === 'import' ? result.penalty : '—'}
                             </TableCell>
                             <TableCell className="pr-5 text-right">
                               <Input
